@@ -1,0 +1,376 @@
+{% extends "base.html" %}
+{% block title %}Predict & Benchmark{% endblock %}
+{% block content %}
+<h1>Materials Property Prediction &amp; Benchmarking</h1>
+
+<div class="pipeline-strip">
+  <span class="step-pill active"><b>1</b> Input (Composition / CIF / Text)</span>
+  <span class="step-pill active"><b>2</b> Dataset (80/10/10 Split)</span>
+  <span class="step-pill active"><b>3</b> Feature &amp; Representation Prep</span>
+  <span class="step-pill active"><b>4</b> CrabNet · LLM-Prop · ML Baselines</span>
+  <span class="step-pill active"><b>5</b> Property &amp; Benchmark Output</span>
+</div>
+
+<form method="post" enctype="multipart/form-data" class="card" id="predict-form">
+  <input type="hidden" name="input_mode" id="input_mode" value="{{ input_mode or 'composition' }}">
+  <input type="hidden" name="cif_content" id="cif_content" value="">
+  <input type="hidden" name="composition_content" id="composition_content" value="">
+  <input type="hidden" name="composition_filename" id="composition_filename" value="">
+
+  <div class="mode-tabs" role="tablist">
+    <button type="button" class="mode-btn {% if input_mode == 'composition' or not input_mode %}on{% endif %}" data-mode="composition">1. Chemical Formula</button>
+    <button type="button" class="mode-btn {% if input_mode == 'cif' %}on{% endif %}" data-mode="cif">2. CIF Structure File (.cif)</button>
+    <button type="button" class="mode-btn {% if input_mode == 'composition_file' %}on{% endif %}" data-mode="composition_file">3. Composition File (.csv / .txt / .json)</button>
+  </div>
+
+  <div id="pane-composition" class="form-grid {% if input_mode in ('cif', 'composition_file') %}hidden{% endif %}">
+    <label>Chemical formula (Composition)
+      <input name="formula" id="formula-input" value="{{ formula }}" placeholder="e.g. GaAs, Fe2O3, LiFePO4, SiO2" maxlength="100">
+    </label>
+    <label>Target Property
+      <select name="property" class="prop-select">
+        {% for key, p in properties.items() %}
+          <option value="{{ key }}" {% if key == prop %}selected{% endif %}>{{ p.name }} ({{ p.unit }})</option>
+        {% endfor %}
+      </select>
+    </label>
+    <div>
+      <button type="submit" class="primary">Run Benchmark Prediction</button>
+    </div>
+  </div>
+
+  <div id="pane-cif" class="form-grid {% if input_mode != 'cif' %}hidden{% endif %}">
+    <label>Upload CIF file (.cif)
+      <input type="file" name="cif_file" id="cif-file-input" accept=".cif">
+    </label>
+    <label>Target Property
+      <select class="prop-select-mirror">
+        {% for key, p in properties.items() %}
+          <option value="{{ key }}" {% if key == prop %}selected{% endif %}>{{ p.name }} ({{ p.unit }})</option>
+        {% endfor %}
+      </select>
+    </label>
+    <div>
+      <button type="submit" class="primary">Parse CIF &amp; Predict</button>
+    </div>
+    <div id="cif-preview-box" class="full-span note hidden"></div>
+  </div>
+
+  <div id="pane-composition_file" class="form-grid {% if input_mode != 'composition_file' %}hidden{% endif %}">
+    <label>Upload Composition File (.csv, .tsv, .txt, .json)
+      <input type="file" name="composition_file" id="comp-file-input" accept=".csv,.tsv,.txt,.json,.comp">
+    </label>
+    <label>Target Property
+      <select class="prop-select-mirror">
+        {% for key, p in properties.items() %}
+          <option value="{{ key }}" {% if key == prop %}selected{% endif %}>{{ p.name }} ({{ p.unit }})</option>
+        {% endfor %}
+      </select>
+    </label>
+    <div>
+      <button type="submit" class="primary">Run File Benchmark</button>
+    </div>
+    <div id="comp-preview-box" class="full-span note hidden"></div>
+  </div>
+
+  <div class="form-grid" style="margin-top: 14px;">
+    <label class="full-span">Crystal Text Description (optional — auto-generated when a CIF file is uploaded)
+      <textarea name="description" id="description-input" placeholder="e.g. A cubic zincblende structure of GaAs with space group F-43m...">{{ description }}</textarea>
+    </label>
+    {% if has_llm %}
+    <div class="full-span">
+      <label class="check-row">
+        <input type="checkbox" name="llm" id="llm" {% if use_llm %}checked{% endif %}>
+        <span>Also run HuggingFace Qwen2.5-0.5B (5-shot) / saved T5 checkpoints (slower on CPU; downloads Qwen on first run)</span>
+      </label>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="sample-bar">
+    <span>Test with sample files:</span>
+    <button type="button" class="btn-secondary" onclick="loadSampleCif('sample_GaAs.cif')">Load GaAs CIF</button>
+    <button type="button" class="btn-secondary" onclick="loadSampleCif('sample_LiFePO4.cif')">Load LiFePO4 CIF</button>
+    <button type="button" class="btn-secondary" onclick="loadSampleCif('sample_SiO2.cif')">Load SiO2 CIF</button>
+    <button type="button" class="btn-secondary" onclick="loadSampleComp('sample_compositions.csv')">Load Sample CSV</button>
+    <button type="button" class="btn-secondary" onclick="loadSampleComp('sample_compositions.txt')">Load Sample TXT</button>
+    <span style="margin-left:auto; font-weight:400;">
+      Download:
+      {% for s in samples %}
+        <a href="{{ url_for('download_sample', filename=s.name, download=1) }}" style="margin-left:6px;">{{ s.name }}</a>
+      {% endfor %}
+    </span>
+  </div>
+</form>
+
+{% if error %}
+<p class="error">{{ error }}</p>
+{% endif %}
+
+{% if result %}
+<div class="banner">
+  <div>
+    <div class="sub">{{ result.source_mode }} · {{ result.property_name }}</div>
+    <div class="big-val">{{ result.formula }} → {{ "%.3f"|format(result.ensemble_prediction.final_value) }} {{ result.unit }}</div>
+    <div class="sub">{{ result.ensemble_prediction.method }} (inter-model spread ±{{ "%.3f"|format(result.ensemble_prediction.spread_std) }} {{ result.unit }})</div>
+  </div>
+  {% if result.known %}
+  <div style="text-align:right;">
+    <div class="sub">DFT Reference Value</div>
+    <div class="big-val" style="font-size:24px;">{{ "%.3f"|format(result.known.value) }} {{ result.unit }}</div>
+    <div class="sub">Dataset split: <b>{{ result.known.split }}</b></div>
+  </div>
+  {% elif result.get('file_target') is not none %}
+  <div style="text-align:right;">
+    <div class="sub">File Target Value</div>
+    <div class="big-val" style="font-size:24px;">{{ "%.3f"|format(result.file_target) }} {{ result.unit }}</div>
+  </div>
+  {% endif %}
+</div>
+
+<div class="card card-teal">
+  <h3>Stage 3 &amp; 4 · Representation &amp; Feature Preparation</h3>
+  <div class="pills">
+    <span class="badge">Composition: {{ result.formula }}</span>
+    {% for item in result.composition_breakdown %}
+      <span class="badge badge-gold">{{ item.element }}: {{ "%.1f"|format(item.fraction * 100) }}%</span>
+    {% endfor %}
+    {% if result.cif_metadata %}
+      <span class="badge badge-teal">CIF Structure Parsed</span>
+    {% endif %}
+    {% if result.inputs_received.description %}
+      <span class="badge badge-teal">Crystal Text Active</span>
+    {% endif %}
+  </div>
+
+  {% if result.cif_metadata %}
+  <div class="meta-grid">
+    <div class="meta-box"><small>Crystal System</small><strong>{{ result.cif_metadata.crystal_system|title }}</strong></div>
+    <div class="meta-box"><small>Space Group</small><strong>{{ result.cif_metadata.space_group }}{% if result.cif_metadata.space_group_number %} (#{{ result.cif_metadata.space_group_number }}){% endif %}</strong></div>
+    <div class="meta-box"><small>Lattice (a, b, c Å)</small><strong>{{ "%.2f"|format(result.cif_metadata.a or 0) }}, {{ "%.2f"|format(result.cif_metadata.b or 0) }}, {{ "%.2f"|format(result.cif_metadata.c or 0) }}</strong></div>
+    <div class="meta-box"><small>Angles (α, β, γ°)</small><strong>{{ "%.1f"|format(result.cif_metadata.alpha or 0) }}, {{ "%.1f"|format(result.cif_metadata.beta or 0) }}, {{ "%.1f"|format(result.cif_metadata.gamma or 0) }}</strong></div>
+    <div class="meta-box"><small>Volume / Density</small><strong>{% if result.cif_metadata.volume %}{{ "%.2f"|format(result.cif_metadata.volume) }} Å³{% else %}-{% endif %} {% if result.cif_metadata.density %}· {{ "%.2f"|format(result.cif_metadata.density) }} g/cm³{% endif %}</strong></div>
+    <div class="meta-box"><small>Atomic Sites</small><strong>{{ result.cif_metadata.sites }}</strong></div>
+  </div>
+  {% endif %}
+
+  {% if result.inputs_received.description %}
+  <p style="margin:8px 0 4px;"><b>Crystal Text Description{% if result.generated_description_from_cif %} (Generated from CIF){% endif %}:</b> {{ result.inputs_received.description }}</p>
+  {% endif %}
+  <p class="note" style="margin:4px 0 0;"><b>LLM-Prop Prompt Representation:</b> <code>{{ result.inputs_received.prompt_preview }}</code></p>
+</div>
+
+<h2>Stage 5–7 · Model Comparison Output ({{ result.property_name }} of {{ result.formula }})</h2>
+<div class="scroll">
+  <table>
+    <thead>
+      <tr>
+        <th>Model</th>
+        <th>Algorithm Family</th>
+        <th>Representation</th>
+        <th>Prediction ({{ result.unit }})</th>
+        <th>Test R²</th>
+        <th>MAD:MAE</th>
+        <th>Test MAE</th>
+        <th>Size (MB)</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in result.rows %}
+      <tr {% if r.key == 'crabnet' %}class="highlight-row"{% endif %}>
+        <td><b>{{ r.model }}</b></td>
+        <td>{{ r.family }}</td>
+        <td>{{ r.input_used }}</td>
+        <td>{% if r.value is none %}<span class="note">{{ r.note }}</span>{% else %}<b>{{ "%.3f"|format(r.value) }}</b>{% endif %}</td>
+        <td>{{ "%.3f"|format(r.stats.r2) if r.stats else "-" }}</td>
+        <td>{{ "%.2f"|format(r.stats.mad_mae) if r.stats else "-" }}</td>
+        <td>{{ "%.3f"|format(r.stats.mae) if r.stats else "-" }}</td>
+        <td>{{ "%.2f"|format(r.stats.size_mb) if r.stats else "-" }}</td>
+      </tr>
+      {% endfor %}
+      <tr style="background:#eef7f9;">
+        <td><b>Unified Ensemble</b></td>
+        <td>Multimodal Gateway</td>
+        <td>CrabNet + ML + Text</td>
+        <td><b>{{ "%.3f"|format(result.ensemble_prediction.final_value) }}</b></td>
+        <td colspan="4" class="note">Inverse-MAE weighted prediction across active models (±{{ "%.3f"|format(result.ensemble_prediction.spread_std) }} {{ result.unit }} spread)</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+{% if result.known %}
+<p class="note">Dataset reference (DFT): <b>{{ "%.3f"|format(result.known.value) }} {{ result.unit }}</b> (from the <b>{{ result.known.split }}</b> split).
+  {% if result.known.split == 'training' %}Models saw this composition during training.{% endif %}
+</p>
+{% endif %}
+
+{% if api_json %}
+<details class="card card-blue" style="margin-top:16px;">
+  <summary style="cursor:pointer; font-weight:600; color:#1f3a5f;">Inspect Unified API JSON Payload (POST /api/predict)</summary>
+  <pre class="json-box">{{ api_json }}</pre>
+</details>
+{% endif %}
+{% endif %}
+
+{% if batch_result %}
+<div class="banner">
+  <div>
+    <div class="sub">Batch Composition File Benchmark · {{ batch_result.source_file }}</div>
+    <div class="big-val">{{ batch_result.count }} Materials Evaluated ({{ batch_result.property_name }})</div>
+    {% if batch_result.batch_mae is not none %}
+    <div class="sub">Batch Ensemble MAE vs file targets: <b>{{ "%.3f"|format(batch_result.batch_mae) }} {{ batch_result.unit }}</b></div>
+    {% endif %}
+  </div>
+  <div>
+    <button type="button" class="btn-secondary" onclick="exportBatchCsv()">Download Benchmark CSV</button>
+  </div>
+</div>
+
+<div class="scroll">
+  <table id="batch-table">
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Formula</th>
+        <th>RF</th>
+        <th>XGBoost</th>
+        <th>SVR</th>
+        <th>CrabNet</th>
+        <th>LLM-Prop</th>
+        <th>Ensemble ({{ batch_result.unit }})</th>
+        <th>Reference / Split</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in batch_result["items"] %}
+      <tr>
+        <td>{{ item.material_id }}</td>
+        <td><b>{{ item.formula }}</b></td>
+        <td>{{ "%.3f"|format(item.predictions.rf.value) if item.predictions.rf else "-" }}</td>
+        <td>{{ "%.3f"|format(item.predictions.xgb.value) if item.predictions.xgb else "-" }}</td>
+        <td>{{ "%.3f"|format(item.predictions.svr.value) if item.predictions.svr else "-" }}</td>
+        <td><b>{{ "%.3f"|format(item.predictions.crabnet.value) if item.predictions.crabnet else "-" }}</b></td>
+        <td>{{ "%.3f"|format(item.predictions.textprop.value) if item.predictions.textprop else "-" }}</td>
+        <td><b>{{ "%.3f"|format(item.ensemble_prediction.final_value) }}</b></td>
+        <td>
+          {% if item.get('file_target') is not none %}
+            File: {{ "%.3f"|format(item.file_target) }}
+          {% elif item.known %}
+            {{ "%.3f"|format(item.known.value) }} ({{ item.known.split }})
+          {% else %}
+            <span class="note">Not in subset</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<script>
+const modeBtns = document.querySelectorAll('.mode-btn');
+const modeInput = document.getElementById('input_mode');
+const panes = {
+  composition: document.getElementById('pane-composition'),
+  cif: document.getElementById('pane-cif'),
+  composition_file: document.getElementById('pane-composition_file'),
+};
+
+function setMode(mode) {
+  modeInput.value = mode;
+  modeBtns.forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+  Object.entries(panes).forEach(([k, el]) => el.classList.toggle('hidden', k !== mode));
+}
+
+modeBtns.forEach(btn => btn.addEventListener('click', () => setMode(btn.dataset.mode)));
+
+// Keep property selectors synced across panes
+const mainProp = document.querySelector('.prop-select');
+document.querySelectorAll('.prop-select-mirror').forEach(sel => {
+  sel.addEventListener('change', () => {
+    mainProp.value = sel.value;
+    document.querySelectorAll('.prop-select-mirror').forEach(s => s.value = sel.value);
+  });
+});
+mainProp.addEventListener('change', () => {
+  document.querySelectorAll('.prop-select-mirror').forEach(s => s.value = mainProp.value);
+});
+
+// Live CIF preview using /api/cif when user selects a local .cif file
+document.getElementById('cif-file-input').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const text = await file.text();
+  document.getElementById('cif_content').value = text;
+  await previewCifText(text, file.name);
+});
+
+document.getElementById('comp-file-input').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const text = await file.text();
+  document.getElementById('composition_content').value = text;
+  document.getElementById('composition_filename').value = file.name;
+  const box = document.getElementById('comp-preview-box');
+  box.classList.remove('hidden');
+  const lines = text.trim().split(/\r?\n/).slice(0, 4).join(' | ');
+  box.innerHTML = `Loaded <b>${file.name}</b> (${text.trim().split(/\r?\n/).length} lines): <code>${lines}</code>`;
+});
+
+async function previewCifText(text, name) {
+  const box = document.getElementById('cif-preview-box');
+  box.classList.remove('hidden');
+  box.textContent = `Parsing ${name}...`;
+  try {
+    const resp = await fetch('/api/cif', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content: text }),
+    });
+    const info = await resp.json();
+    if (!resp.ok) throw new Error(info.error || 'Failed to parse CIF');
+    document.getElementById('formula-input').value = info.formula;
+    document.getElementById('description-input').value = info.description;
+    box.innerHTML = `Parsed <b>${info.formula}</b> (${info.crystal_system}, space group ${info.space_group}, ${info.sites} sites, a=${info.a?.toFixed(2)} Å). Click <b>Parse CIF &amp; Predict</b> to run all models.`;
+  } catch (err) {
+    box.textContent = err.message;
+  }
+}
+
+async function loadSampleCif(filename) {
+  setMode('cif');
+  const resp = await fetch(`/samples/${filename}`);
+  const text = await resp.text();
+  document.getElementById('cif_content').value = text;
+  document.getElementById('composition_content').value = '';
+  await previewCifText(text, filename);
+  document.getElementById('predict-form').submit();
+}
+
+async function loadSampleComp(filename) {
+  setMode('composition_file');
+  const resp = await fetch(`/samples/${filename}`);
+  const text = await resp.text();
+  document.getElementById('composition_content').value = text;
+  document.getElementById('composition_filename').value = filename;
+  document.getElementById('cif_content').value = '';
+  document.getElementById('description-input').value = '';
+  document.getElementById('predict-form').submit();
+}
+
+function exportBatchCsv() {
+  const table = document.getElementById('batch-table');
+  if (!table) return;
+  const rows = [...table.querySelectorAll('tr')].map(tr =>
+    [...tr.querySelectorAll('th,td')].map(td => `"${td.innerText.replace(/"/g, '""')}"`).join(',')
+  );
+  const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'matbench_batch_predictions.csv';
+  a.click();
+}
+</script>
+{% endblock %}

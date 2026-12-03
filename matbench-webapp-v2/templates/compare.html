@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Compare Models{% endblock %}
+{% block content %}
+<h1>Stage 7 &amp; 8 · Accuracy vs. Resource Efficiency</h1>
+<p class="tabs">{% for key, p in properties.items() %}<a href="?property={{ key }}" {% if key == prop %}class="on"{% endif %}>{{ p.name }}</a>{% endfor %}</p>
+<p>{{ entry.n }} compositions: {{ entry.n_train }} training (80%), {{ entry.n_test }} testing (10%). Measured on: {{ machine }}.
+{% if properties[prop].log10 %}MAE and RMSE are in log10(GPa).{% else %}MAE and RMSE are in {{ properties[prop].unit }}.{% endif %}</p>
+
+<div class="scroll"><table>
+  <thead>
+    <tr>
+      <th>Model</th>
+      <th>Family</th>
+      <th>Input Representation</th>
+      <th>MAE</th>
+      <th>RMSE</th>
+      <th>R²</th>
+      <th>MAD:MAE</th>
+      <th>Train (s)</th>
+      <th>Predict (s/1000)</th>
+      <th>RAM (MB)</th>
+      <th>Size (MB)</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for key, m in entry.models.items() %}
+    <tr {% if key in ('crabnet', 'textprop') %}class="highlight-row"{% endif %}>
+      <td><b>{{ models.get(key, key) }}</b></td>
+      <td>{{ model_meta[key].family if key in model_meta else "-" }}</td>
+      <td>{{ model_meta[key].input if key in model_meta else "-" }}</td>
+      <td>{{ "%.3f"|format(m.mae) }}</td>
+      <td>{{ "%.3f"|format(m.rmse) }}</td>
+      <td>{{ "%.3f"|format(m.r2) }}</td>
+      <td><b>{{ "%.2f"|format(m.mad_mae) }}</b></td>
+      <td>{{ "%.1f"|format(m.train_s) }}</td>
+      <td>{{ "%.3f"|format(m.infer_s_per_1000) }}</td>
+      <td>{{ "%.0f"|format(m.ram_mb) }}</td>
+      <td>{{ "%.2f"|format(m.size_mb) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table></div>
+
+<div class="charts">
+{% for title, bars in charts %}
+  <div class="card chart"><h3>{{ title }}</h3>
+  {% for label, value, width in bars %}
+    <div class="row"><span>{{ label }}</span><div><i style="width: {{ width }}%"></i></div><b>{{ "%.2f"|format(value) }}</b></div>
+  {% endfor %}
+  </div>
+{% endfor %}
+</div>
+
+<h2>LLM4Mat-Bench GPU Runs (Our Evaluations)</h2>
+{% if llm %}
+<p class="note">Same data file and 80/10/10 split as the table above. Timings reflect the hardware shown per row.</p>
+<div class="scroll"><table>
+  <thead>
+    <tr><th>Model</th><th>Method</th><th>MAE</th><th>R²</th><th>MAD:MAE</th><th>Train (s)</th><th>Predict (s/1000)</th><th>VRAM (MB)</th><th>Size (MB)</th><th>Params (M)</th><th>Hardware</th></tr>
+  </thead>
+  <tbody>
+    {% for r in llm %}
+    <tr>
+      <td><b>{{ r.model }}</b>{% if r.trial %} (trial){% endif %}</td>
+      <td>{{ r.method }}</td>
+      <td>{{ "%.3f"|format(r.mae) }}</td>
+      <td>{{ "%.3f"|format(r.r2) }}</td>
+      <td><b>{{ "%.2f"|format(r.mad_mae) }}</b></td>
+      <td>{{ "%.0f"|format(r.train_s) }}</td>
+      <td>{{ "%.1f"|format(r.infer_s_per_1000) }}</td>
+      <td>{{ "%.0f"|format(r.vram_mb) if r.vram_mb else "-" }}</td>
+      <td>{{ "%.1f"|format(r.size_mb) }}</td>
+      <td>{{ "%.1f"|format(r.params_m) if r.params_m else "-" }}</td>
+      <td>{{ r.hardware }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table></div>
+{% else %}
+<p class="note">No GPU LLM evaluation JSONs found for this property.</p>
+{% endif %}
+
+{% if paper %}
+<h2>LLM4Mat-Bench Paper Reference (Original Authors)</h2>
+<p class="note">Quoted from Rubungo et al., LLM4Mat-Bench (Materials Project, composition input). Different splits from ours; shown for reference only.</p>
+<div class="scroll"><table><thead><tr><th>Model</th><th>MAD:MAE</th></tr></thead><tbody>
+{% for name, v in paper.items() %}<tr><td>{{ name }}</td><td>{{ "%.3f"|format(v) }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% endif %}
+{% endblock %}

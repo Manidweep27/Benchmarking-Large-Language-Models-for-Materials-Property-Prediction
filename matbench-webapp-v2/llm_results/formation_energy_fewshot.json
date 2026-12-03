@@ -1,0 +1,18 @@
+{
+  "method": "5-shot prompting",
+  "train_s": 0.0,
+  "n_test": 1000,
+  "infer_s_per_1000": 21.148413335000015,
+  "invalid_pct": 0.0,
+  "mae": 17.549121697257895,
+  "rmse": 145.24392931402664,
+  "r2": -15955.594427558632,
+  "mad_mae": 0.05636267737666912,
+  "model": "Qwen2.5-0.5B-Instruct",
+  "property": "formation_energy",
+  "hardware": "Tesla T4",
+  "params_m": 494.032768,
+  "size_mb": 988.065536,
+  "vram_mb": 1156.993024,
+  "trial": false
+}
