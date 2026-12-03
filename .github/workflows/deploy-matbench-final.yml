@@ -1,0 +1,67 @@
+﻿name: Test, Build & Deploy MatBench Final
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "matbench-webapp-final/**"
+      - ".github/workflows/deploy-matbench-final.yml"
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: matbench-webapp-final
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          pip install --no-cache-dir -r requirements.txt
+          pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Train models & smoke test Flask app
+        run: |
+          python train.py
+          python crabnet_model.py
+          python text_prop_model.py
+          python -c "from app import app; c = app.test_client(); assert c.get('/').status_code == 200; assert c.get('/compare?property=is_metal').status_code == 200; print('CI_OK')"
+
+  publish-ghcr:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./matbench-webapp-final
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/matbench-webapp-final:latest
+
+  deploy-huggingface-space:
+    needs: test
+    if: ${{ vars.HF_SPACE_ID != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Push matbench-webapp-final to Hugging Face Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE_ID: ${{ vars.HF_SPACE_ID }}
+        run: |
+          pip install --no-cache-dir huggingface_hub
+          python -c "import os; from huggingface_hub import HfApi; HfApi(token=os.environ['HF_TOKEN']).upload_folder(folder_path='matbench-webapp-final', repo_id=os.environ['HF_SPACE_ID'], repo_type='space', ignore_patterns=['.git/*', '__pycache__/*', 'models/*', 'llm_models/*'])"
