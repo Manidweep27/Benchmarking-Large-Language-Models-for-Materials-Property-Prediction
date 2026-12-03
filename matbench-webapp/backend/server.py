@@ -16,7 +16,10 @@ def chosen_property(value):
 
 @app.get("/api/properties")
 def properties():
-    return jsonify([{"key": k, "name": p["name"], "unit": p["unit"]} for k, p in PROPERTIES.items()])
+    return jsonify([
+        {"key": k, "name": p["name"], "unit": p["unit"], "task": p["task"]}
+        for k, p in PROPERTIES.items()
+    ])
 
 
 @app.post("/api/cif")
@@ -33,43 +36,76 @@ def predict():
     data = request.get_json(silent=True) or {}
     formula = str(data.get("formula", "")).strip()
     prop = chosen_property(data.get("property"))
+    modality = str(data.get("modality", "composition")).strip().lower()
+    cif_text = str(data.get("cif_text", "") or "")
+    description = str(data.get("description", "") or "")
+    shots = 0 if str(data.get("shots", 5)) == "0" else 5
+
     try:
         key = predictor.composition_key(formula)
     except ValueError as e:
         return jsonify(error=str(e)), 400
 
+    prompt_preview, _, used_modality = predictor.build_llm_prompt(
+        prop, formula, modality=modality, cif_text=cif_text, description=description, shots=shots
+    )
+
     rows = predictor.predict_ml(prop, formula)
     if data.get("include_llms") and predictor.HAS_LLM:
-        rows += predictor.predict_llm(prop, formula)
+        rows += predictor.predict_llm(
+            prop, formula, modality=used_modality, cif_text=cif_text,
+            description=description, shots=shots
+        )
 
     with connect() as con:
         scores = {s["model_key"]: s for s in con.execute(
-            "SELECT model_key, r2, size_mb FROM model_scores WHERE property = %s", (prop,))}
+            "SELECT model_key, r2, roc_auc, size_mb FROM model_scores WHERE property = %s", (prop,))}
         known = con.execute(
             "SELECT value, split FROM materials WHERE property = %s AND comp_key = %s LIMIT 1",
             (prop, key)).fetchone()
         saved = con.execute("INSERT INTO predictions (formula, property) VALUES (%s, %s) RETURNING id",
                             (formula, prop)).fetchone()
         for row in rows:
-            con.execute("INSERT INTO prediction_results (prediction_id, model_name, value, note) "
-                        "VALUES (%s, %s, %s, %s)", (saved["id"], row["model"], row["value"], row["note"]))
+            con.execute(
+                "INSERT INTO prediction_results (prediction_id, model_name, value, note, raw_reply) "
+                "VALUES (%s, %s, %s, %s, %s)",
+                (saved["id"], row["model"], row["value"], row["note"], row.get("raw_reply", "")),
+            )
 
     for row in rows:
         score = scores.get(row["key"], {})
-        row["r2"], row["size_mb"] = score.get("r2"), score.get("size_mb")
-    return jsonify(formula=formula, property=prop, unit=PROPERTIES[prop]["unit"],
-                   rows=rows, known=known)
+        row["r2"] = score.get("r2")
+        row["roc_auc"] = score.get("roc_auc")
+        row["size_mb"] = score.get("size_mb")
+
+    return jsonify(
+        formula=formula,
+        property=prop,
+        task=PROPERTIES[prop]["task"],
+        unit=PROPERTIES[prop]["unit"],
+        modality=used_modality,
+        shots=shots,
+        prompt_preview=prompt_preview,
+        rows=rows,
+        known=known,
+    )
 
 
 @app.get("/api/scores")
 def scores():
     prop = chosen_property(request.args.get("property"))
+    task = PROPERTIES[prop]["task"]
+    order_ours = "roc_auc DESC NULLS LAST" if task == "classification" else "mad_mae DESC NULLS LAST"
+    order_paper = "roc_auc DESC NULLS LAST" if task == "classification" else "mad_mae DESC NULLS LAST"
     with connect() as con:
-        ours = con.execute("SELECT * FROM model_scores WHERE property = %s ORDER BY mad_mae DESC",
-                           (prop,)).fetchall()
-        paper = con.execute("SELECT model_name, mad_mae FROM paper_scores WHERE property = %s "
-                            "ORDER BY mad_mae DESC", (prop,)).fetchall()
-    return jsonify(ours=ours, paper=paper)
+        ours = con.execute(
+            f"SELECT * FROM model_scores WHERE property = %s ORDER BY {order_ours}", (prop,)
+        ).fetchall()
+        paper = con.execute(
+            f"SELECT modality, model_name, mad_mae, mae, roc_auc, note FROM paper_scores "
+            f"WHERE property = %s ORDER BY {order_paper}", (prop,)
+        ).fetchall()
+    return jsonify(ours=ours, paper=paper, task=task)
 
 
 @app.get("/api/history")
@@ -80,7 +116,7 @@ def history():
         for item in items:
             item["created_at"] = item["created_at"].isoformat()
             item["results"] = con.execute(
-                "SELECT model_name, value, note FROM prediction_results "
+                "SELECT model_name, value, note, raw_reply FROM prediction_results "
                 "WHERE prediction_id = %s ORDER BY id", (item["id"],)).fetchall()
     return jsonify(items)
 

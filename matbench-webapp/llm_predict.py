@@ -4,7 +4,8 @@ from functools import lru_cache
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from llm_run import DEVICE, NUMBER, ROOT, Regressor, prompt_builder
+from config import PROPERTIES
+from llm_run import DEVICE, ROOT, Regressor, parse_reply, prompt_builder
 
 QWEN = "Qwen/Qwen2.5-0.5B-Instruct"
 
@@ -16,20 +17,25 @@ def load_qwen(name=QWEN):
     return tok, model.half() if DEVICE == "cuda" else model.float()
 
 
-def qwen(prop, formula, name=QWEN):
-    """Return the number in the model's reply, or None if there is none."""
+def qwen(prop, target_input, name=QWEN, modality="composition", shots=5, return_raw=False):
+    """Return extracted number (and optional raw reply) from the chat LLM."""
     tok, model = load_qwen(name)
-    text = prompt_builder(prop, tok)(formula)
-    batch = tok([text], return_tensors="pt", add_special_tokens=not tok.chat_template).to(DEVICE)
+    info = PROPERTIES[prop]
+    text = prompt_builder(prop, tok, modality=modality, shots=shots)(target_input)
+    # Cap long CIF / description inputs to keep CPU/GPU latency reasonable
+    batch = tok([text], return_tensors="pt", truncation=True, max_length=1536,
+                add_special_tokens=not tok.chat_template).to(DEVICE)
     pad = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
     with torch.no_grad():
-        out = model.generate(**batch, max_new_tokens=12, do_sample=False, pad_token_id=pad)
-    reply = tok.decode(out[0, batch.input_ids.shape[1]:], skip_special_tokens=True)
-    match = NUMBER.search(reply)
-    return float(match.group()) if match else None
+        out = model.generate(**batch, max_new_tokens=24, do_sample=False, pad_token_id=pad)
+    reply = tok.decode(out[0, batch.input_ids.shape[1]:], skip_special_tokens=True).strip()
+    value = parse_reply(reply, task=info["task"], log10=info["log10"])
+    if return_raw:
+        return value, reply
+    return value
 
 
-@lru_cache(maxsize=3)
+@lru_cache(maxsize=4)
 def load_t5(prop):
     folder = ROOT / "llm_models" / f"{prop}_t5"
     saved = torch.load(folder / "head.pt", map_location="cpu", weights_only=True)
@@ -42,22 +48,23 @@ def load_t5(prop):
 
 
 def t5(prop, formula):
-    """Return the prediction in the dataset's units, or None if not trained yet."""
+    """Return the prediction in dataset units (or probability for classification), or None if untrained."""
     if not (ROOT / "llm_models" / f"{prop}_t5" / "head.pt").exists():
         return None
     tok, model, saved = load_t5(prop)
     b = tok([formula], return_tensors="pt", truncation=True, max_length=64).to(DEVICE)
     with torch.no_grad():
-        value = model(b.input_ids, b.attention_mask).item()
+        raw = model(b.input_ids, b.attention_mask)
+        if saved.get("task", PROPERTIES[prop]["task"]) == "classification":
+            return float(torch.sigmoid(raw).item())
+        value = raw.item()
     return value * saved["std"] + saved["mean"]
 
 
 if __name__ == "__main__":
     # Check that the loaded T5 model reproduces its recorded test score.
     import json
-
     import numpy as np
-
     from llm_run import load_data
 
     prop = "band_gap"

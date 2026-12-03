@@ -15,11 +15,19 @@ async function request(url, options) {
 }
 
 export const getProperties = () => request('/api/properties')
-export const predict = (formula, property, includeLlms) =>
+export const predict = (formula, property, includeLlms, options = {}) =>
   request('/api/predict', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ formula, property, include_llms: includeLlms }),
+    body: JSON.stringify({
+      formula,
+      property,
+      include_llms: includeLlms,
+      modality: options.modality || 'composition',
+      cif_text: options.cifText || '',
+      description: options.description || '',
+      shots: options.shots ?? 5,
+    }),
   })
 export const readCif = (content) =>
   request('/api/cif', {

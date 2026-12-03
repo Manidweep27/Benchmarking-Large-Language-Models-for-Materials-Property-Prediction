@@ -17,7 +17,9 @@ export default function Dataset({ properties }) {
     return () => { current = false }
   }, [property, search])
 
-  const unit = properties.find((p) => p.key === property)?.unit
+  const propInfo = properties.find((p) => p.key === property)
+  const isClassification = propInfo?.task === 'classification'
+
   return (
     <>
       <h1>Materials dataset</h1>
@@ -34,10 +36,20 @@ export default function Dataset({ properties }) {
           <p>{data.total} materials found. Showing up to 50.</p>
           <div className="scroll">
             <table>
-              <thead><tr><th>Formula</th><th>Value ({unit})</th><th>Used for</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>Formula</th>
+                  <th>{isClassification ? 'Class' : `Value (${propInfo?.unit})`}</th>
+                  <th>Used for</th>
+                </tr>
+              </thead>
               <tbody>
                 {data.rows.map((r) => (
-                  <tr key={r.formula}><td>{r.formula}</td><td>{fmt(r.value)}</td><td>{r.split}</td></tr>
+                  <tr key={r.formula}>
+                    <td>{r.formula}</td>
+                    <td>{isClassification ? (r.value >= 0.5 ? 'Metal (1)' : 'Non-metal (0)') : fmt(r.value)}</td>
+                    <td>{r.split}</td>
+                  </tr>
                 ))}
               </tbody>
             </table>

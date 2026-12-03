@@ -35,7 +35,8 @@ export default function History({ properties }) {
             <p>
               {item.results.map((r) => (
                 <span className="chip" key={r.model_name}>
-                  {r.model_name}: <b>{r.value === null ? r.note : fmt(r.value)}</b>
+                  {r.model_name}: <b>{r.value === null ? (r.raw_reply || r.note) : fmt(r.value)}</b>
+                  {r.value !== null && info?.task === 'classification' && r.note ? ` (${r.note.split(' ')[0]})` : ''}
                 </span>
               ))}
             </p>

@@ -8,11 +8,16 @@ import psycopg
 
 from db import DB_NAME, HERE, connect
 from predictor import ROOT, composition_key, real_units
-from config import MODELS, PAPER, PROPERTIES
+from config import PAPER_BENCHMARKS, PROPERTIES, model_label
 from train import load, split
 
-NAMES = {"fewshot": "Qwen2.5-0.5B (5-shot)", "finetune": "T5-small (fine-tuned)",
-         "llmprop": "LLM-Prop (our version)", "tinyllama": "TinyLlama-1.1B (5-shot)"}
+NAMES = {
+    "fewshot": "Qwen2.5-0.5B (5-shot)",
+    "0shot": "Qwen2.5-0.5B (0-shot)",
+    "finetune": "T5-small (fine-tuned)",
+    "llmprop": "LLM-Prop (our version)",
+    "tinyllama": "TinyLlama-1.1B (5-shot)",
+}
 
 
 def create_database():
@@ -37,9 +42,12 @@ def load_materials(cur):
 
 def add_score(cur, prop, key, name, kind, r, n_test):
     row = {**r, "property": prop, "model_key": key, "model_name": name, "kind": kind, "n_test": n_test}
-    columns = ["property", "model_key", "model_name", "kind", "mae", "rmse", "r2", "mad_mae",
-               "train_s", "infer_s_per_1000", "size_mb", "ram_mb", "vram_mb", "params_m",
-               "n_test", "hardware"]
+    columns = [
+        "property", "model_key", "model_name", "kind",
+        "mae", "rmse", "r2", "mad_mae", "roc_auc", "accuracy", "invalid_pct",
+        "train_s", "infer_s_per_1000", "size_mb", "ram_mb", "vram_mb", "params_m",
+        "n_test", "hardware",
+    ]
     cur.execute(f"INSERT INTO model_scores ({', '.join(columns)}) "
                 f"VALUES ({', '.join(['%s'] * len(columns))})",
                 [row.get(c) for c in columns])
@@ -50,7 +58,7 @@ def load_scores(cur):
     ml = json.loads((ROOT / "models" / "results.json").read_text())
     for prop, entry in ml["properties"].items():
         for key, r in entry["models"].items():
-            add_score(cur, prop, key, MODELS[key], "ML",
+            add_score(cur, prop, key, model_label(prop, key), "ML",
                       {**r, "hardware": ml["machine"]}, entry["n_test"])
     for path in sorted((ROOT / "llm_results").glob("*.json")):
         r = json.loads(path.read_text())
@@ -62,8 +70,17 @@ def load_scores(cur):
         print("Loaded LLM score:", path.name)
 
     cur.execute("DELETE FROM paper_scores")
-    cur.executemany("INSERT INTO paper_scores VALUES (%s, %s, %s)",
-                    [(p, m, v) for p, scores in PAPER.items() for m, v in scores.items()])
+    paper_rows = [
+        (prop, row["modality"], row["model"], row.get("mad_mae"), row.get("mae"),
+         row.get("roc_auc"), row.get("note", ""))
+        for prop, rows in PAPER_BENCHMARKS.items()
+        for row in rows
+    ]
+    cur.executemany(
+        "INSERT INTO paper_scores (property, modality, model_name, mad_mae, mae, roc_auc, note) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+        paper_rows,
+    )
 
 
 if __name__ == "__main__":
