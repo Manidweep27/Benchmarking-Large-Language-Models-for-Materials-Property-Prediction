@@ -22,6 +22,15 @@ SAMPLES_DIR = ROOT / "samples"
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024  # 5 MB max upload
 
+
+@app.after_request
+def add_cors_headers(response):
+    if request.path.startswith("/api/") or request.path.startswith("/samples/"):
+        response.headers["Access-Control-Allow-Origin"] = "*"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type"
+        response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+    return response
+
 PREDICTOR = MaterialsPropertyPredictor()
 
 SAMPLE_FILES = [

@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MatBench Multimodal Benchmark · GitHub Pages</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <strong>MatBench Multimodal Benchmark</strong>
+  <span>Resource-Efficient Benchmarking of LLMs, CrabNet &amp; Classical ML</span>
+  <nav>
+    <a href="#predict" class="nav-link on" data-tab="predict">Predict &amp; Benchmark</a>
+    <a href="#compare" class="nav-link" data-tab="compare">Compare Models</a>
+    <a href="#about" class="nav-link" data-tab="about">Architecture &amp; Deploy</a>
+  </nav>
+</header>
+
+<main>
+  <!-- PREDICT TAB -->
+  <section id="tab-predict">
+    <h1>Materials Property Prediction &amp; Benchmarking</h1>
+    <div class="pipeline-strip">
+      <span class="step-pill active"><b>1</b> Input (Composition / CIF / Text)</span>
+      <span class="step-pill active"><b>2</b> Dataset (80/10/10 Split)</span>
+      <span class="step-pill active"><b>3</b> Feature &amp; Representation Prep</span>
+      <span class="step-pill active"><b>4</b> CrabNet · LLM-Prop · ML Baselines</span>
+      <span class="step-pill active"><b>5</b> Regression &amp; Classification Output</span>
+    </div>
+
+    <div class="card card-blue" style="padding:12px 16px;">
+      <div class="form-grid">
+        <label>Live Prediction Backend URL (Flask API / Hugging Face Space)
+          <input id="api-url" value="http://127.0.0.1:5000" placeholder="e.g. http://127.0.0.1:5000 or https://your-space.hf.space">
+        </label>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <button type="button" class="btn-secondary" id="check-api-btn">Check Backend Connection</button>
+          <span id="api-status" class="note">Not checked yet</span>
+        </div>
+      </div>
+    </div>
+
+    <form class="card" id="predict-form">
+      <div class="mode-tabs" role="tablist">
+        <button type="button" class="mode-btn on" data-mode="composition">1. Chemical Formula</button>
+        <button type="button" class="mode-btn" data-mode="cif">2. CIF Structure File (.cif)</button>
+        <button type="button" class="mode-btn" data-mode="composition_file">3. Composition File (.csv / .txt / .json)</button>
+      </div>
+
+      <div id="pane-composition" class="form-grid">
+        <label>Chemical formula (Composition)
+          <input id="formula-input" value="GaAs" placeholder="e.g. GaAs, Fe2O3, LiFePO4, SiO2" maxlength="100">
+        </label>
+        <label>Target Property
+          <select id="prop-select"></select>
+        </label>
+        <div><button type="submit" class="primary">Run Benchmark Prediction</button></div>
+      </div>
+
+      <div id="pane-cif" class="form-grid hidden">
+        <label>Upload CIF file (.cif)
+          <input type="file" id="cif-file-input" accept=".cif">
+        </label>
+        <label>Target Property
+          <select class="prop-select-mirror"></select>
+        </label>
+        <div><button type="submit" class="primary">Parse CIF &amp; Predict</button></div>
+        <div id="cif-preview-box" class="full-span note hidden"></div>
+      </div>
+
+      <div id="pane-composition_file" class="form-grid hidden">
+        <label>Upload Composition File (.csv, .tsv, .txt, .json)
+          <input type="file" id="comp-file-input" accept=".csv,.tsv,.txt,.json,.comp">
+        </label>
+        <label>Target Property
+          <select class="prop-select-mirror"></select>
+        </label>
+        <div><button type="submit" class="primary">Run File Benchmark</button></div>
+        <div id="comp-preview-box" class="full-span note hidden"></div>
+      </div>
+
+      <div class="form-grid" style="margin-top:14px;">
+        <label class="full-span">Crystal Text Description (optional — auto-generated when a CIF file is uploaded)
+          <textarea id="description-input" placeholder="e.g. A cubic zincblende structure of GaAs with space group F-43m..."></textarea>
+        </label>
+      </div>
+
+      <div class="sample-bar">
+        <span>Test with sample files:</span>
+        <button type="button" class="btn-secondary" onclick="loadSampleCif('sample_GaAs.cif')">Load GaAs CIF</button>
+        <button type="button" class="btn-secondary" onclick="loadSampleCif('sample_LiFePO4.cif')">Load LiFePO4 CIF</button>
+        <button type="button" class="btn-secondary" onclick="loadSampleCif('sample_SiO2.cif')">Load SiO2 CIF</button>
+        <button type="button" class="btn-secondary" onclick="loadSampleComp('sample_compositions.csv')">Load Sample CSV</button>
+        <button type="button" class="btn-secondary" onclick="loadSampleComp('sample_compositions.txt')">Load Sample TXT</button>
+      </div>
+    </form>
+
+    <div id="error-box" class="error hidden"></div>
+    <div id="predict-output"></div>
+  </section>
+
+  <!-- COMPARE TAB -->
+  <section id="tab-compare" class="hidden">
+    <h1>Stage 7 &amp; 8 · Accuracy vs. Resource Efficiency</h1>
+    <p class="tabs" id="compare-tabs"></p>
+    <p id="compare-summary"></p>
+    <div class="scroll"><table id="compare-local-table"></table></div>
+    <div class="charts" id="compare-charts"></div>
+    <h2>LLM4Mat-Bench GPU Runs (Our Evaluations)</h2>
+    <div class="scroll"><table id="compare-llm-table"></table></div>
+    <h2>LLM4Mat-Bench Paper Reference (Original Authors)</h2>
+    <p class="note">Quoted from Rubungo et al., LLM4Mat-Bench (Mach. Learn.: Sci. Technol. 6, 2025). Covers Comp., CIF, and Descr. modalities across MatBERT-109M, LLM-Prop-35M, CGCNN, Llama 2, Gemma 2, and Mistral.</p>
+    <div class="scroll"><table id="compare-paper-table"></table></div>
+  </section>
+
+  <!-- ABOUT TAB -->
+  <section id="tab-about" class="hidden">
+    <h1>Proposed Architecture &amp; Deployment</h1>
+    <p><b>Resource-Efficient Benchmarking of LLMs for Materials Property Prediction.</b> Static web interface hosted on GitHub Pages, paired with the Python/PyTorch REST API container in <code>matbench-webapp-final/</code>.</p>
+    <div class="arch-grid">
+      <div class="arch-stage"><h4>1. Multi-Format Input</h4><ul><li>Composition formula or CSV/TXT/JSON batch file</li><li>CIF crystal structure file (<code>.cif</code>)</li><li>Crystal text description auto-generated from CIF</li></ul></div>
+      <div class="arch-stage"><h4>2. Dataset &amp; Split</h4><ul><li>Materials Project subset (10,000 compositions per task)</li><li>Band gap, Formation energy, Bulk modulus, Metal vs. Non-metal</li><li>Fixed 80% Train / 10% Validation / 10% Test split</li></ul></div>
+      <div class="arch-stage"><h4>3–4. Preprocessing &amp; Features</h4><ul><li>113-dim Magpie elemental descriptors</li><li>CrabNet element + stoichiometry attention tokens</li><li>Crystal text prompts &amp; canonical formula normalization</li></ul></div>
+      <div class="arch-stage"><h4>5–8. Models &amp; Benchmarking</h4><ul><li>Random Forest, XGBoost, SVR / SVC</li><li>CrabNet Self-Attention &amp; LLM-Prop Compact Text</li><li>MAD:MAE, R², ROC AUC, train/infer latency, RAM, model size</li></ul></div>
+    </div>
+    <h2>Container &amp; Source</h2>
+    <div class="card card-blue">
+      <ul>
+        <li><b>GitHub Source:</b> <a href="https://github.com/Manidweep27/Benchmarking-Large-Language-Models-for-Materials-Property-Prediction/tree/main/matbench-webapp-final" target="_blank">matbench-webapp-final</a></li>
+        <li><b>Docker Image (GHCR):</b> <code>docker pull ghcr.io/manidweep27/matbench-webapp-final:latest</code></li>
+        <li><b>Run Locally:</b> <code>python app.py</code> (then connect <code>http://127.0.0.1:5000</code> on the Predict tab)</li>
+      </ul>
+    </div>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

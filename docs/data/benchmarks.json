@@ -1,0 +1,778 @@
+{
+  "properties": {
+    "band_gap": {
+      "name": "Band gap",
+      "unit": "eV",
+      "log10": false,
+      "task": "regression"
+    },
+    "formation_energy": {
+      "name": "Formation energy",
+      "unit": "eV/atom",
+      "log10": false,
+      "task": "regression"
+    },
+    "bulk_modulus": {
+      "name": "Bulk modulus",
+      "unit": "GPa",
+      "log10": true,
+      "task": "regression"
+    },
+    "is_metal": {
+      "name": "Metal vs. Non-metal",
+      "unit": "P(metal)",
+      "log10": false,
+      "task": "classification"
+    }
+  },
+  "models": {
+    "rf": "Random Forest",
+    "xgb": "XGBoost",
+    "svr": "SVR",
+    "crabnet": "CrabNet (Attention)",
+    "textprop": "LLM-Prop (Compact Text)"
+  },
+  "model_labels": {
+    "band_gap": {
+      "rf": "Random Forest",
+      "xgb": "XGBoost",
+      "svr": "SVR",
+      "crabnet": "CrabNet (Attention)",
+      "textprop": "LLM-Prop (Compact Text)"
+    },
+    "formation_energy": {
+      "rf": "Random Forest",
+      "xgb": "XGBoost",
+      "svr": "SVR",
+      "crabnet": "CrabNet (Attention)",
+      "textprop": "LLM-Prop (Compact Text)"
+    },
+    "bulk_modulus": {
+      "rf": "Random Forest",
+      "xgb": "XGBoost",
+      "svr": "SVR",
+      "crabnet": "CrabNet (Attention)",
+      "textprop": "LLM-Prop (Compact Text)"
+    },
+    "is_metal": {
+      "rf": "Random Forest",
+      "xgb": "XGBoost",
+      "svr": "SVC",
+      "crabnet": "CrabNet (Attention)",
+      "textprop": "LLM-Prop (Compact Text)"
+    }
+  },
+  "model_meta": {
+    "rf": {
+      "family": "Classical ML",
+      "input": "Composition (Magpie)"
+    },
+    "xgb": {
+      "family": "Classical ML",
+      "input": "Composition (Magpie)"
+    },
+    "svr": {
+      "family": "Classical ML",
+      "input": "Composition (Magpie)"
+    },
+    "crabnet": {
+      "family": "GNN / Attention (CrabNet)",
+      "input": "Composition (Element Attention)"
+    },
+    "textprop": {
+      "family": "Task-Specific LM (LLM-Prop)",
+      "input": "Formula + Crystal Text"
+    }
+  },
+  "results": {
+    "machine": "Windows, 12 CPU cores",
+    "properties": {
+      "band_gap": {
+        "n": 10000,
+        "n_train": 8000,
+        "n_test": 1000,
+        "models": {
+          "rf": {
+            "train_s": 1.3806918000045698,
+            "infer_s_per_1000": 0.027381000021705404,
+            "ram_mb": 41.648128,
+            "size_mb": 7.23586,
+            "invalid_pct": 0.0,
+            "mae": 0.5586611876782094,
+            "rmse": 0.8695674424846394,
+            "r2": 0.7019468187806224,
+            "mad_mae": 2.373757226828961
+          },
+          "xgb": {
+            "train_s": 4.500868099974468,
+            "infer_s_per_1000": 0.007316500006709248,
+            "ram_mb": 63.004672,
+            "size_mb": 1.054669,
+            "invalid_pct": 0.0,
+            "mae": 0.5093942774360729,
+            "rmse": 0.8140870709368092,
+            "r2": 0.7387664606036852,
+            "mad_mae": 2.603339083970027
+          },
+          "svr": {
+            "train_s": 5.338545799982967,
+            "infer_s_per_1000": 0.48394470001221634,
+            "ram_mb": 234.96704,
+            "size_mb": 3.01636,
+            "invalid_pct": 0.0,
+            "mae": 0.6018362567700886,
+            "rmse": 0.9551969953174015,
+            "r2": 0.6403557551197179,
+            "mad_mae": 2.2034665021961315
+          },
+          "crabnet": {
+            "mae": 0.501917839050293,
+            "rmse": 0.8850669095236818,
+            "r2": 0.6912269592285156,
+            "mad_mae": 2.6421178835604855,
+            "train_s": 41.837607900000876,
+            "infer_s_per_1000": 0.019553199992515147,
+            "ram_mb": 150.523904,
+            "size_mb": 0.330679,
+            "params_m": 0.07965
+          },
+          "textprop": {
+            "mae": 0.6005089282989502,
+            "rmse": 0.9849131188102135,
+            "r2": 0.617630660533905,
+            "mad_mae": 2.208337022380839,
+            "train_s": 114.77390529998229,
+            "infer_s_per_1000": 0.1402578999986872,
+            "ram_mb": 429.428736,
+            "size_mb": 0.225585,
+            "params_m": 0.053905
+          }
+        }
+      },
+      "formation_energy": {
+        "n": 10000,
+        "n_train": 8000,
+        "n_test": 1000,
+        "models": {
+          "rf": {
+            "train_s": 1.3704922999895643,
+            "infer_s_per_1000": 0.04945489999954589,
+            "ram_mb": 60.342272,
+            "size_mb": 11.120518,
+            "invalid_pct": 0.0,
+            "mae": 0.2058636581125731,
+            "rmse": 0.34226549645343424,
+            "r2": 0.9113925030332468,
+            "mad_mae": 4.804711494661041
+          },
+          "xgb": {
+            "train_s": 4.639421600004425,
+            "infer_s_per_1000": 0.007460599998012185,
+            "ram_mb": 63.741952,
+            "size_mb": 1.108015,
+            "invalid_pct": 0.0,
+            "mae": 0.1885879713365539,
+            "rmse": 0.3238326989589586,
+            "r2": 0.9206794664902973,
+            "mad_mae": 5.244849273558791
+          },
+          "svr": {
+            "train_s": 7.931793800002197,
+            "infer_s_per_1000": 0.4302044000069145,
+            "ram_mb": 215.486464,
+            "size_mb": 2.693542,
+            "invalid_pct": 0.0,
+            "mae": 0.1936411134603037,
+            "rmse": 0.34773957446343845,
+            "r2": 0.9085355211114963,
+            "mad_mae": 5.107982838929599
+          },
+          "crabnet": {
+            "mae": 0.1637313812971115,
+            "rmse": 0.3327115998419297,
+            "r2": 0.9162701964378357,
+            "mad_mae": 6.041086740808715,
+            "train_s": 38.848789100011345,
+            "infer_s_per_1000": 0.020298699993873015,
+            "ram_mb": 42.131456,
+            "size_mb": 0.331087,
+            "params_m": 0.07965
+          },
+          "textprop": {
+            "mae": 0.3032893240451813,
+            "rmse": 0.46987352828058937,
+            "r2": 0.8330039381980896,
+            "mad_mae": 3.261293419154203,
+            "train_s": 117.7324594000238,
+            "infer_s_per_1000": 0.1515646000043489,
+            "ram_mb": 48.766976,
+            "size_mb": 0.226001,
+            "params_m": 0.053905
+          }
+        }
+      },
+      "bulk_modulus": {
+        "n": 10000,
+        "n_train": 8000,
+        "n_test": 1000,
+        "models": {
+          "rf": {
+            "train_s": 1.1214543999813031,
+            "infer_s_per_1000": 0.027337900013662875,
+            "ram_mb": 58.257408,
+            "size_mb": 10.618629,
+            "invalid_pct": 0.0,
+            "mae": 0.07955700374758172,
+            "rmse": 0.1427987134349774,
+            "r2": 0.8351592935598906,
+            "mad_mae": 3.473082537827445
+          },
+          "xgb": {
+            "train_s": 3.6957613000122365,
+            "infer_s_per_1000": 0.006177899980684742,
+            "ram_mb": 60.014592,
+            "size_mb": 0.811274,
+            "invalid_pct": 0.0,
+            "mae": 0.07522762150590384,
+            "rmse": 0.13875755376878687,
+            "r2": 0.8443571597328452,
+            "mad_mae": 3.6729599440534497
+          },
+          "svr": {
+            "train_s": 5.090663300012238,
+            "infer_s_per_1000": 0.2774234999960754,
+            "ram_mb": 161.513472,
+            "size_mb": 1.792336,
+            "invalid_pct": 0.0,
+            "mae": 0.08900075694019206,
+            "rmse": 0.14964394097462974,
+            "r2": 0.8189768357299267,
+            "mad_mae": 3.1045583203666
+          },
+          "crabnet": {
+            "mae": 0.07738026976585388,
+            "rmse": 0.15054557298890084,
+            "r2": 0.8167888522148132,
+            "mad_mae": 3.570781424336527,
+            "train_s": 39.76164519999293,
+            "infer_s_per_1000": 0.0183217000158038,
+            "ram_mb": 40.8576,
+            "size_mb": 0.330851,
+            "params_m": 0.07965
+          },
+          "textprop": {
+            "mae": 0.11130791157484055,
+            "rmse": 0.18932955930059034,
+            "r2": 0.7102304697036743,
+            "mad_mae": 2.4823754752084994,
+            "train_s": 69.91713079999317,
+            "infer_s_per_1000": 0.09297290001995862,
+            "ram_mb": 8.37632,
+            "size_mb": 0.225729,
+            "params_m": 0.053905
+          }
+        }
+      },
+      "is_metal": {
+        "n": 10000,
+        "n_train": 8000,
+        "n_test": 1000,
+        "models": {
+          "rf": {
+            "train_s": 1.314637200004654,
+            "infer_s_per_1000": 0.02685260001453571,
+            "ram_mb": 26.718208,
+            "size_mb": 2.11884,
+            "invalid_pct": 0.0,
+            "roc_auc": 0.9311246377750078,
+            "accuracy": 0.873
+          },
+          "xgb": {
+            "train_s": 3.7599388000089675,
+            "infer_s_per_1000": 0.007170099997892976,
+            "ram_mb": 54.62016,
+            "size_mb": 0.866961,
+            "invalid_pct": 0.0,
+            "roc_auc": 0.9301027181039646,
+            "accuracy": 0.862
+          },
+          "svr": {
+            "train_s": 10.057719400007045,
+            "infer_s_per_1000": 0.21398260002024472,
+            "ram_mb": 140.189696,
+            "size_mb": 1.400612,
+            "invalid_pct": 0.0,
+            "roc_auc": 0.9076204853410177,
+            "accuracy": 0.855
+          },
+          "crabnet": {
+            "train_s": 37.83417210000334,
+            "infer_s_per_1000": 0.021440899989102036,
+            "ram_mb": 150.777856,
+            "size_mb": 0.330679,
+            "params_m": 0.07965,
+            "invalid_pct": 0.0,
+            "roc_auc": 0.9124973693156984,
+            "accuracy": 0.856
+          },
+          "textprop": {
+            "train_s": 129.8740484000009,
+            "infer_s_per_1000": 0.1537473000062164,
+            "ram_mb": 319.279104,
+            "size_mb": 0.225649,
+            "params_m": 0.053905,
+            "invalid_pct": 0.0,
+            "roc_auc": 0.9027699082093539,
+            "accuracy": 0.843
+          }
+        }
+      }
+    }
+  },
+  "llm_results": {
+    "band_gap": [
+      {
+        "method": "5-shot prompting",
+        "train_s": 0.0,
+        "n_test": 1000,
+        "infer_s_per_1000": 977.6793565999997,
+        "invalid_pct": 0.0,
+        "mae": 1.1948802500000002,
+        "rmse": 1.9878741022666653,
+        "r2": -0.5576323965692576,
+        "mad_mae": 1.1098401129318185,
+        "model": "Qwen2.5-0.5B-Instruct",
+        "property": "band_gap",
+        "hardware": "CPU",
+        "params_m": 494.032768,
+        "size_mb": 1976.131072,
+        "vram_mb": null,
+        "trial": false
+      },
+      {
+        "method": "fine-tuned, 20 epochs",
+        "train_s": 186.06536849600002,
+        "n_test": 1000,
+        "infer_s_per_1000": 0.2537356529999215,
+        "invalid_pct": 0.0,
+        "mae": 0.576372104651851,
+        "rmse": 1.0024156147921475,
+        "r2": 0.6039200432481704,
+        "mad_mae": 2.300815776643158,
+        "model": "t5-small",
+        "property": "band_gap",
+        "hardware": "Tesla T4",
+        "params_m": 35.331329,
+        "size_mb": 141.325316,
+        "vram_mb": 775.467008,
+        "trial": false
+      },
+      {
+        "model": "LLM-Prop (our version)",
+        "method": "fine-tuned, 50 epochs",
+        "property": "band_gap",
+        "train_s": 398.43817975,
+        "n_test": 1000,
+        "infer_s_per_1000": 0.2860833479999201,
+        "invalid_pct": 0.0,
+        "mae": 0.541710120500946,
+        "rmse": 0.9619245916675224,
+        "r2": 0.6352718574146611,
+        "mad_mae": 2.448036286221985,
+        "hardware": "Tesla T4",
+        "params_m": 35.319489,
+        "size_mb": 141.277956,
+        "vram_mb": 1059.84,
+        "trial": false
+      }
+    ],
+    "formation_energy": [
+      {
+        "method": "5-shot prompting",
+        "train_s": 0.0,
+        "n_test": 1000,
+        "infer_s_per_1000": 21.148413335000015,
+        "invalid_pct": 0.0,
+        "mae": 17.549121697257895,
+        "rmse": 145.24392931402664,
+        "r2": -15955.594427558632,
+        "mad_mae": 0.05636267737666912,
+        "model": "Qwen2.5-0.5B-Instruct",
+        "property": "formation_energy",
+        "hardware": "Tesla T4",
+        "params_m": 494.032768,
+        "size_mb": 988.065536,
+        "vram_mb": 1156.993024,
+        "trial": false
+      },
+      {
+        "method": "fine-tuned, 20 epochs",
+        "train_s": 193.505880106,
+        "n_test": 1000,
+        "infer_s_per_1000": 0.27835653800002547,
+        "invalid_pct": 0.0,
+        "mae": 0.2598106967706976,
+        "rmse": 0.4245149504896826,
+        "r2": 0.8636892186583573,
+        "mad_mae": 3.8070622062932964,
+        "model": "t5-small",
+        "property": "formation_energy",
+        "hardware": "Tesla T4",
+        "params_m": 35.331329,
+        "size_mb": 141.325316,
+        "vram_mb": 771.66592,
+        "trial": false
+      }
+    ],
+    "bulk_modulus": [
+      {
+        "method": "5-shot prompting",
+        "train_s": 0.0,
+        "n_test": 1000,
+        "infer_s_per_1000": 22.76094595899997,
+        "invalid_pct": 0.0,
+        "mae": 0.27399721880124356,
+        "rmse": 0.3560841992386131,
+        "r2": -0.024993906487541295,
+        "mad_mae": 1.0084337413586353,
+        "model": "Qwen2.5-0.5B-Instruct",
+        "property": "bulk_modulus",
+        "hardware": "Tesla T4",
+        "params_m": 494.032768,
+        "size_mb": 988.065536,
+        "vram_mb": 1148.3392,
+        "trial": false
+      },
+      {
+        "method": "fine-tuned, 20 epochs",
+        "train_s": 182.25935655999996,
+        "n_test": 1000,
+        "infer_s_per_1000": 0.21945784600006846,
+        "invalid_pct": 0.0,
+        "mae": 0.09241704595957266,
+        "rmse": 0.16022747345442287,
+        "r2": 0.7924657179412062,
+        "mad_mae": 2.9897952007519057,
+        "model": "t5-small",
+        "property": "bulk_modulus",
+        "hardware": "Tesla T4",
+        "params_m": 35.331329,
+        "size_mb": 141.325316,
+        "vram_mb": 729.967104,
+        "trial": false
+      }
+    ],
+    "is_metal": []
+  },
+  "paper_benchmarks": {
+    "band_gap": [
+      {
+        "modality": "Comp.",
+        "model": "MatBERT-109M",
+        "mad_mae": 2.971,
+        "mae": 0.401,
+        "note": "MP"
+      },
+      {
+        "modality": "Comp.",
+        "model": "LLM-Prop-35M",
+        "mad_mae": 2.345,
+        "mae": 0.508,
+        "note": "MP"
+      },
+      {
+        "modality": "Comp.",
+        "model": "Llama 2-7b-chat (5-shot)",
+        "mad_mae": 1.217,
+        "mae": 0.979,
+        "note": "MP"
+      },
+      {
+        "modality": "Comp.",
+        "model": "Gemma 2-9b-it (5-shot)",
+        "mad_mae": 0.999,
+        "mae": 1.192,
+        "note": "MP"
+      },
+      {
+        "modality": "Comp.",
+        "model": "Mistral 7b-Instruct (5-shot)",
+        "mad_mae": 0.898,
+        "mae": 1.326,
+        "note": "MP"
+      },
+      {
+        "modality": "Comp.",
+        "model": "Llama 2-7b-chat (0-shot)",
+        "mad_mae": 0.623,
+        "mae": 1.913,
+        "note": "MP"
+      },
+      {
+        "modality": "CIF",
+        "model": "LLM-Prop-35M",
+        "mad_mae": 3.758,
+        "mae": 0.317,
+        "note": "MP"
+      },
+      {
+        "modality": "CIF",
+        "model": "MatBERT-109M",
+        "mad_mae": 3.423,
+        "mae": 0.348,
+        "note": "MP"
+      },
+      {
+        "modality": "CIF",
+        "model": "CGCNN (baseline)",
+        "mad_mae": 3.255,
+        "mae": 0.366,
+        "note": "MP"
+      },
+      {
+        "modality": "CIF",
+        "model": "Gemma 2-9b-it (5-shot)",
+        "mad_mae": 1.181,
+        "mae": 1.009,
+        "note": "MP"
+      },
+      {
+        "modality": "CIF",
+        "model": "Llama 2-7b-chat (5-shot)",
+        "mad_mae": 1.111,
+        "mae": 1.072,
+        "note": "MP"
+      },
+      {
+        "modality": "Descr.",
+        "model": "LLM-Prop-35M",
+        "mad_mae": 3.931,
+        "mae": 0.303,
+        "note": "MP"
+      },
+      {
+        "modality": "Descr.",
+        "model": "MatBERT-109M",
+        "mad_mae": 3.524,
+        "mae": 0.338,
+        "note": "MP"
+      },
+      {
+        "modality": "Descr.",
+        "model": "Llama 2-7b-chat (5-shot)",
+        "mad_mae": 1.061,
+        "mae": 1.123,
+        "note": "MP"
+      },
+      {
+        "modality": "Descr.",
+        "model": "Mistral 7b-Instruct (5-shot)",
+        "mad_mae": 0.951,
+        "mae": 1.252,
+        "note": "MP"
+      },
+      {
+        "modality": "Descr.",
+        "model": "Gemma 2-9b-it (5-shot)",
+        "mad_mae": 0.946,
+        "mae": 1.259,
+        "note": "MP"
+      }
+    ],
+    "formation_energy": [
+      {
+        "modality": "Comp.",
+        "model": "MatBERT-109M",
+        "mad_mae": 8.151,
+        "mae": 0.123,
+        "note": "MP FEPA"
+      },
+      {
+        "modality": "Comp.",
+        "model": "LLM-Prop-35M",
+        "mad_mae": 7.482,
+        "mae": 0.134,
+        "note": "MP FEPA"
+      },
+      {
+        "modality": "Comp.",
+        "model": "Gemma 2-9b-it (5-shot)",
+        "mad_mae": 0.519,
+        "mae": 1.932,
+        "note": "MP FEPA"
+      },
+      {
+        "modality": "Comp.",
+        "model": "Llama 2-7b-chat (5-shot)",
+        "mad_mae": 0.33,
+        "mae": 3.034,
+        "note": "MP FEPA"
+      },
+      {
+        "modality": "CIF",
+        "model": "LLM-Prop-35M",
+        "mad_mae": 14.322,
+        "mae": 0.07,
+        "note": "MP FEPA"
+      },
+      {
+        "modality": "CIF",
+        "model": "MatBERT-109M",
+        "mad_mae": 11.017,
+        "mae": 0.091,
+        "note": "MP FEPA"
+      },
+      {
+        "modality": "CIF",
+        "model": "CGCNN (baseline)",
+        "mad_mae": 8.151,
+        "mae": 0.123,
+        "note": "MP FEPA"
+      },
+      {
+        "modality": "CIF",
+        "model": "Gemma 2-9b-it (5-shot)",
+        "mad_mae": 0.696,
+        "mae": 1.44,
+        "note": "MP FEPA"
+      },
+      {
+        "modality": "Descr.",
+        "model": "LLM-Prop-35M",
+        "mad_mae": 15.913,
+        "mae": 0.063,
+        "note": "MP FEPA"
+      },
+      {
+        "modality": "Descr.",
+        "model": "MatBERT-109M",
+        "mad_mae": 11.935,
+        "mae": 0.084,
+        "note": "MP FEPA"
+      },
+      {
+        "modality": "Descr.",
+        "model": "Llama 2-7b-chat (5-shot)",
+        "mad_mae": 0.394,
+        "mae": 2.544,
+        "note": "MP FEPA"
+      }
+    ],
+    "bulk_modulus": [
+      {
+        "modality": "Comp.",
+        "model": "MatBERT-109M",
+        "mad_mae": 2.906,
+        "mae": 18.498,
+        "note": "JARVIS-DFT Kv"
+      },
+      {
+        "modality": "Comp.",
+        "model": "LLM-Prop-35M",
+        "mad_mae": 2.162,
+        "mae": 24.868,
+        "note": "JARVIS-DFT Kv"
+      },
+      {
+        "modality": "Comp.",
+        "model": "Gemma 2-9b-it (5-shot)",
+        "mad_mae": 1.257,
+        "mae": 42.779,
+        "note": "JARVIS-DFT Kv"
+      },
+      {
+        "modality": "Comp.",
+        "model": "Llama 2-7b-chat (5-shot)",
+        "mad_mae": 0.88,
+        "mae": 61.121,
+        "note": "JARVIS-DFT Kv"
+      },
+      {
+        "modality": "CIF",
+        "model": "MatBERT-109M",
+        "mad_mae": 4.283,
+        "mae": 12.553,
+        "note": "JARVIS-DFT Kv"
+      },
+      {
+        "modality": "CIF",
+        "model": "LLM-Prop-35M",
+        "mad_mae": 4.121,
+        "mae": 13.046,
+        "note": "JARVIS-DFT Kv"
+      },
+      {
+        "modality": "CIF",
+        "model": "CGCNN (baseline)",
+        "mad_mae": 3.715,
+        "mae": 14.47,
+        "note": "JARVIS-DFT Kv"
+      },
+      {
+        "modality": "Descr.",
+        "model": "MatBERT-109M",
+        "mad_mae": 4.252,
+        "mae": 12.645,
+        "note": "JARVIS-DFT Kv"
+      },
+      {
+        "modality": "Descr.",
+        "model": "LLM-Prop-35M",
+        "mad_mae": 4.128,
+        "mae": 13.023,
+        "note": "JARVIS-DFT Kv"
+      },
+      {
+        "modality": "Descr.",
+        "model": "Llama 2-7b-chat (5-shot)",
+        "mad_mae": 0.87,
+        "mae": 61.783,
+        "note": "JARVIS-DFT Kv"
+      }
+    ],
+    "is_metal": [
+      {
+        "modality": "CIF",
+        "model": "CGCNN (baseline)",
+        "roc_auc": 0.882,
+        "note": "MP Is Stable (reference binary task)"
+      },
+      {
+        "modality": "Descr.",
+        "model": "MatBERT-109M",
+        "roc_auc": 0.794,
+        "note": "MP Is Stable (reference binary task)"
+      },
+      {
+        "modality": "Descr.",
+        "model": "LLM-Prop-35M",
+        "roc_auc": 0.794,
+        "note": "MP Is Stable (reference binary task)"
+      },
+      {
+        "modality": "Comp.",
+        "model": "MatBERT-109M",
+        "roc_auc": 0.764,
+        "note": "MP Is Stable (reference binary task)"
+      },
+      {
+        "modality": "Comp.",
+        "model": "LLM-Prop-35M",
+        "roc_auc": 0.746,
+        "note": "MP Is Stable (reference binary task)"
+      },
+      {
+        "modality": "Comp.",
+        "model": "Gemma 2-9b-it (5-shot)",
+        "roc_auc": 0.512,
+        "note": "MP Is Stable (reference binary task)"
+      },
+      {
+        "modality": "Comp.",
+        "model": "Llama 2-7b-chat (5-shot)",
+        "roc_auc": 0.502,
+        "note": "MP Is Stable (reference binary task)"
+      }
+    ]
+  }
+}
