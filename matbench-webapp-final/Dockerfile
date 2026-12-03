@@ -1,19 +1,21 @@
-FROM python:3.11-slim
+
+FROM python:3.11-slim AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     OMP_NUM_THREADS=2
 
 RUN useradd -m -u 1000 user
+
 WORKDIR /app
 
-COPY --chown=user:user requirements.txt .
+COPY requirements.txt .
+
 RUN pip install --no-cache-dir -r requirements.txt \
     && pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
 
-COPY --chown=user:user . .
+COPY . .
 
-# Train models at build time only if pre-trained models/ were not included in context
 RUN if [ ! -f models/results.json ]; then \
       python train.py && python crabnet_model.py && python text_prop_model.py; \
     fi
@@ -37,6 +39,9 @@ RUN pip install --no-cache-dir -r requirements.txt \
 
 COPY . .
 
+# IMPORTANT: Copy trained models from the builder stage
+COPY --from=builder --chown=user:user /app/models ./models
+
 RUN chown -R user:user /app
 
 USER user
@@ -44,4 +49,3 @@ USER user
 EXPOSE 10000
 
 CMD ["sh", "-c", "gunicorn --bind 0.0.0.0:${PORT:-10000} --workers 1 --threads 1 --timeout 120 app:app"]
-
