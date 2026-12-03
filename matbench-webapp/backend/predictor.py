@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))  # the model code lives in the project root
 
 from config import MODELS, PROPERTIES, model_label  # noqa: E402
-from features import featurize, parse_formula  # noqa: E402
+from features import canonical_formula, featurize, parse_formula  # noqa: E402
 from llm_run import build_prompt_text  # noqa: E402
 
 log = logging.getLogger("predictor")
@@ -82,7 +82,7 @@ def _qwen(prop, target_input, modality="composition", shots=5):
 
 def _t5(prop, formula):
     import llm_predict
-    value = llm_predict.t5(prop, formula)
+    value = llm_predict.t5(prop, canonical_formula(formula))
     if value is None:
         return None, "not trained for this property", ""
     val = clean(prop, value)
@@ -91,7 +91,7 @@ def _t5(prop, formula):
 
 def _llmprop(prop, formula):
     import llmprop_run
-    val = clean(prop, llmprop_run.predict(prop, formula))
+    val = clean(prop, llmprop_run.predict(prop, canonical_formula(formula)))
     return val, class_note(prop, val), ""
 
 

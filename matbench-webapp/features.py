@@ -53,6 +53,16 @@ def parse_formula(formula):
     return comp
 
 
+def canonical_formula(formula):
+    """Format formula alphabetically with explicit counts (e.g. 'MgO' -> 'Mg1O1') to match CrabNet CSVs."""
+    comp = parse_formula(formula)
+    parts = []
+    for el, count in sorted(comp.items()):
+        num = str(int(round(count))) if abs(count - round(count)) < 1e-6 else f"{count:g}"
+        parts.append(f"{el}{num}")
+    return "".join(parts)
+
+
 def featurize(formula):
     """Weighted mean, spread, min, max and range of element properties."""
     comp = parse_formula(formula)

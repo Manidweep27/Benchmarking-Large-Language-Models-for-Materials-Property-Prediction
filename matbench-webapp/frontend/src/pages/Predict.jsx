@@ -162,7 +162,9 @@ export default function Predict({ properties }) {
                     <td>{isClassification ? (row.roc_auc === null ? 'not evaluated' : fmt(row.roc_auc)) : (row.r2 === null ? 'not evaluated' : fmt(row.r2))}</td>
                     <td>{fmt(row.size_mb, 1)}</td>
                     <td className="note">
-                      {row.raw_reply ? <code>{row.raw_reply}</code> : (row.note || '-')}
+                      {row.raw_reply
+                        ? <code>{row.raw_reply}</code>
+                        : (row.note || (isClassification ? 'binary classifier (composition)' : 'numeric model (composition)'))}
                     </td>
                   </tr>
                 ))}
