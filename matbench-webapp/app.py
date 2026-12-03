@@ -1,128 +1,230 @@
-import importlib.util
+"""Flask web application and REST API for MatBench Lite.
+
+Integrates the unified MaterialsPropertyPredictor (CrabNet + Classical ML +
+LLM-Prop Compact) with multi-format input support (Composition formula,
+CIF crystal structure file, Composition batch file, Crystal Text Description)
+following the 9-stage Proposed Architecture & Workflow.
+"""
+from __future__ import annotations
+
 import json
 from pathlib import Path
 
-import joblib
-from flask import Flask, render_template, request
+from flask import Flask, jsonify, render_template, request, send_from_directory
 
-from config import MODELS, PAPER, PROPERTIES
-from features import featurize, parse_formula
-from train import load, split
+from config import BENCHMARK_MODELS, MODEL_META, PAPER, PROPERTIES
+from input_parsers import parse_cif, parse_composition_file
+from predictor_api import HAS_HF, MaterialsPropertyPredictor
 
 ROOT = Path(__file__).parent
-if not (ROOT / "models" / "results.json").exists():
-    raise SystemExit("Models not found. Run 'python train.py' first.")
+SAMPLES_DIR = ROOT / "samples"
 
 app = Flask(__name__)
-RESULTS = json.loads((ROOT / "models" / "results.json").read_text())
-LOADED = {(p, m): joblib.load(ROOT / "models" / f"{p}_{m}.joblib")
-          for p in PROPERTIES for m in MODELS}
+app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024  # 5 MB max upload
+
+PREDICTOR = MaterialsPropertyPredictor()
+
+SAMPLE_FILES = [
+    {"name": "sample_GaAs.cif", "label": "GaAs (Zincblende CIF)", "kind": "cif"},
+    {"name": "sample_LiFePO4.cif", "label": "LiFePO4 (Olivine CIF)", "kind": "cif"},
+    {"name": "sample_SiO2.cif", "label": "SiO2 (Quartz CIF)", "kind": "cif"},
+    {"name": "sample_compositions.csv", "label": "Materials Dataset (CSV)", "kind": "comp"},
+    {"name": "sample_compositions.txt", "label": "Formula List (TXT)", "kind": "comp"},
+]
 
 
-def composition_key(formula):
-    comp = parse_formula(formula)
-    total = sum(comp.values())
-    return tuple(sorted((el, round(n / total, 4)) for el, n in comp.items()))
-
-
-def build_lookup(prop):
-    """composition -> (dataset value, which split it was in)"""
-    _, y, formulas = load(prop)
-    train, val, test = split(len(y))
-    table = {}
-    for name, idx in (("training", train), ("validation", val), ("test", test)):
-        for i in idx:
-            table[composition_key(formulas[i])] = (float(y[i]), name)
-    return table
-
-
-LOOKUP = {p: build_lookup(p) for p in PROPERTIES}
-
-
-def real_units(prop, value):
-    return 10 ** value if PROPERTIES[prop]["log10"] else value
-
-
-# LLMs are optional: the app still works if torch is not installed.
-HAS_LLM = all(importlib.util.find_spec(m) for m in ("torch", "transformers"))
-
-
-def llm_rows(prop, formula):
-    rows = []
-    for label, kind in (("Qwen2.5-0.5B (5-shot)", "fewshot"), ("T5-small (fine-tuned)", "finetune")):
-        path = ROOT / "llm_results" / f"{prop}_{kind}.json"
-        stats = json.loads(path.read_text()) if path.exists() else None
-        if stats and stats.get("trial"):
-            stats = None  # never show scores from a trial run
-        value, note = None, ""
-        try:
-            import llm_predict
-            if kind == "fewshot":
-                value = llm_predict.qwen(prop, formula)
-                note = "" if value is not None else "no valid number in reply"
-            else:
-                value = llm_predict.t5(prop, formula)
-                if value is None:
-                    note = "trained model not found (see README)"
-                else:
-                    value = real_units(prop, value)
-                    if prop == "band_gap":
-                        value = max(value, 0.0)
-        except Exception as e:  # show the problem in the table, keep the page working
-            app.logger.exception("LLM prediction failed")
-            note = f"could not run: {type(e).__name__}"
-        rows.append((label, value, stats, note))
-
-    # LLM-Prop appears only once its trained model is in the folder.
-    if (ROOT / "llm_models" / f"{prop}_llmprop" / "head.pt").exists():
-        path = ROOT / "llm_results" / f"{prop}_llmprop.json"
-        stats = json.loads(path.read_text()) if path.exists() else None
-        value, note = None, ""
-        try:
-            import llmprop_run
-            value = real_units(prop, llmprop_run.predict(prop, formula))
-            if prop == "band_gap":
-                value = max(value, 0.0)
-        except Exception as e:
-            app.logger.exception("LLM-Prop prediction failed")
-            note = f"could not run: {type(e).__name__}"
-        rows.append(("LLM-Prop (our version)", value, stats, note))
-    return rows
-
-
-def clean_val(prop, value):
-    if PROPERTIES[prop]["task"] == "classification":
-        return min(max(float(value), 0.0), 1.0)
-    value = real_units(prop, float(value))
-    return max(value, 0.0) if prop == "band_gap" else value
+def _read_uploaded_text(file_storage) -> str:
+    raw = file_storage.read()
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return raw.decode("latin-1")
 
 
 @app.route("/", methods=["GET", "POST"])
 def predict():
     formula = request.form.get("formula", "").strip()
+    description = request.form.get("description", "").strip()
     prop = request.form.get("property", "band_gap")
     if prop not in PROPERTIES:
         prop = "band_gap"
-    result = error = None
-    use_llm = HAS_LLM and (request.method == "GET" or "llm" in request.form)
+    input_mode = request.form.get("input_mode", "composition")
+    use_llm = HAS_HF and ("llm" in request.form)
+
+    result = None
+    batch_result = None
+    error = None
+    uploaded_cif_name = ""
+    uploaded_comp_name = ""
+
     if request.method == "POST":
         try:
-            x = featurize(formula).reshape(1, -1)
-            rows = []
-            is_cls = PROPERTIES[prop]["task"] == "classification"
-            for key, label in MODELS.items():
-                raw = LOADED[prop, key].predict_proba(x)[0][1] if is_cls else LOADED[prop, key].predict(x)[0]
-                rows.append((label, clean_val(prop, raw), RESULTS["properties"][prop]["models"][key], ""))
-            if use_llm:
-                rows += llm_rows(prop, formula)
-            known = LOOKUP[prop].get(composition_key(formula))
-            if known:
-                known = (real_units(prop, known[0]), known[1])
-            result = {"rows": rows, "known": known}
+            cif_file = request.files.get("cif_file")
+            comp_file = request.files.get("composition_file")
+            cif_text = request.form.get("cif_content", "").strip()
+            comp_text = request.form.get("composition_content", "").strip()
+            comp_filename = request.form.get("composition_filename", "").strip()
+
+            if cif_file and cif_file.filename:
+                cif_text = _read_uploaded_text(cif_file)
+                uploaded_cif_name = cif_file.filename
+                input_mode = "cif"
+
+            if comp_file and comp_file.filename:
+                comp_text = _read_uploaded_text(comp_file)
+                comp_filename = comp_file.filename
+                uploaded_comp_name = comp_file.filename
+                input_mode = "composition_file"
+
+            # Priority: Composition file batch -> CIF file -> Single composition/description
+            if input_mode == "composition_file" and comp_text:
+                items = parse_composition_file(comp_text, comp_filename)
+                if len(items) == 1:
+                    item = items[0]
+                    formula = item["formula"]
+                    if item["description"] and not description:
+                        description = item["description"]
+                    result = PREDICTOR.predict(
+                        formula=formula,
+                        description=description,
+                        property_name=prop,
+                        include_hf_llms=use_llm,
+                    )
+                    result["file_target"] = item.get("target")
+                    result["source_mode"] = f"Composition file ({comp_filename or 'uploaded'})"
+                else:
+                    batch_result = PREDICTOR.predict_batch(
+                        items,
+                        property_name=prop,
+                        include_hf_llms=use_llm,
+                    )
+                    batch_result["source_file"] = comp_filename or "uploaded file"
+            elif cif_text:
+                result = PREDICTOR.predict(
+                    formula=formula or None,
+                    cif_file_content=cif_text,
+                    description=description or None,
+                    property_name=prop,
+                    include_hf_llms=use_llm,
+                )
+                formula = result["formula"]
+                if not description and result.get("generated_description_from_cif"):
+                    description = result["generated_description_from_cif"]
+                result["source_mode"] = f"CIF structure ({uploaded_cif_name or 'CIF input'})"
+            else:
+                result = PREDICTOR.predict(
+                    formula=formula,
+                    description=description or None,
+                    property_name=prop,
+                    include_hf_llms=use_llm,
+                )
+                if result.get("status") == "failed":
+                    error = result.get("error", "Prediction failed.")
+                    result = None
+                else:
+                    formula = result["formula"]
+                    result["source_mode"] = "Composition formula"
         except ValueError as e:
             error = str(e)
-    return render_template("predict.html", has_llm=HAS_LLM, use_llm=use_llm, properties=PROPERTIES, prop=prop,
-                           formula=formula, result=result, error=error)
+        except Exception as e:
+            app.logger.exception("Prediction error")
+            error = f"Could not process input: {e}"
+
+    api_json = None
+    if result:
+        api_json = json.dumps({
+            "status": result["status"],
+            "property": result["property"],
+            "unit": result["unit"],
+            "inputs_received": result["inputs_received"],
+            "generated_description_from_cif": result["generated_description_from_cif"],
+            "predictions": result["predictions"],
+            "ensemble_prediction": result["ensemble_prediction"],
+        }, indent=2)
+
+    return render_template(
+        "predict.html",
+        has_llm=HAS_HF,
+        use_llm=use_llm,
+        properties=PROPERTIES,
+        prop=prop,
+        formula=formula,
+        description=description,
+        input_mode=input_mode,
+        result=result,
+        batch_result=batch_result,
+        api_json=api_json,
+        error=error,
+        samples=SAMPLE_FILES,
+    )
+
+
+@app.post("/api/cif")
+def api_cif():
+    """Parse an uploaded or JSON-posted CIF file and return formula, lattice, and crystal text."""
+    try:
+        if request.files.get("file"):
+            content = _read_uploaded_text(request.files["file"])
+        else:
+            payload = request.get_json(silent=True) or {}
+            content = str(payload.get("content", ""))
+        return jsonify(parse_cif(content))
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+
+
+@app.post("/api/predict")
+def api_predict():
+    """Unified JSON/multipart prediction endpoint (Welcome_To_Colab.ipynb Section 6)."""
+    try:
+        if request.is_json:
+            payload = request.get_json(silent=True) or {}
+            prop = payload.get("property", "band_gap")
+            include_hf = bool(payload.get("include_hf_llms", False))
+            comp_file_content = payload.get("composition_file_content")
+            if comp_file_content:
+                items = parse_composition_file(str(comp_file_content), str(payload.get("filename", "")))
+                return jsonify(PREDICTOR.predict_batch(items, property_name=prop, include_hf_llms=include_hf))
+            res = PREDICTOR.predict(
+                formula=payload.get("formula"),
+                cif_file_content=payload.get("cif_file_content"),
+                description=payload.get("description"),
+                property_name=prop,
+                include_hf_llms=include_hf,
+            )
+            if res.get("status") == "failed":
+                return jsonify(res), 400
+            return jsonify({
+                k: v for k, v in res.items() if k != "rows"
+            })
+
+        # Multipart form-data support
+        prop = request.form.get("property", "band_gap")
+        include_hf = request.form.get("include_hf_llms", "").lower() in ("1", "true", "yes")
+        comp_file = request.files.get("composition_file")
+        if comp_file and comp_file.filename:
+            items = parse_composition_file(_read_uploaded_text(comp_file), comp_file.filename)
+            return jsonify(PREDICTOR.predict_batch(items, property_name=prop, include_hf_llms=include_hf))
+        cif_file = request.files.get("cif_file")
+        cif_text = _read_uploaded_text(cif_file) if (cif_file and cif_file.filename) else request.form.get("cif_file_content")
+        res = PREDICTOR.predict(
+            formula=request.form.get("formula"),
+            cif_file_content=cif_text,
+            description=request.form.get("description"),
+            property_name=prop,
+            include_hf_llms=include_hf,
+        )
+        if res.get("status") == "failed":
+            return jsonify(res), 400
+        return jsonify({k: v for k, v in res.items() if k != "rows"})
+    except ValueError as e:
+        return jsonify(status="failed", error=str(e)), 400
+
+
+@app.get("/samples/<path:filename>")
+def download_sample(filename: str):
+    """Serve sample CIF and composition files for downloading or UI prefill."""
+    return send_from_directory(SAMPLES_DIR, filename, as_attachment=request.args.get("download") == "1")
 
 
 @app.route("/compare")
@@ -130,26 +232,44 @@ def compare():
     prop = request.args.get("property", "band_gap")
     if prop not in PROPERTIES:
         prop = "band_gap"
-    entry = RESULTS["properties"][prop]
+    results = json.loads((ROOT / "models" / "results.json").read_text())
+    entry = results["properties"][prop]
     charts = []
-    metric = "roc_auc" if PROPERTIES[prop]["task"] == "classification" else "mad_mae"
-    metric_title = "Accuracy: ROC AUC (higher is better)" if metric == "roc_auc" else "Accuracy: MAD:MAE (higher is better)"
-    for title, field in ((metric_title, metric),
-                         ("Training time in seconds (lower is better)", "train_s"),
-                         ("Prediction time, seconds per 1,000 samples (lower is better)", "infer_s_per_1000"),
-                         ("Model size in MB (lower is better)", "size_mb")):
-        top = max((m.get(field) or 0) for m in entry["models"].values()) or 1
-        charts.append((title, [(MODELS[k], m.get(field) or 0, 100 * (m.get(field) or 0) / top)
-                               for k, m in entry["models"].items()]))
+    for title, field in (
+        ("Accuracy: MAD:MAE (higher is better)", "mad_mae"),
+        ("Accuracy: R² Score (higher is better)", "r2"),
+        ("Training time in seconds (lower is better)", "train_s"),
+        ("Prediction time, seconds per 1,000 samples (lower is better)", "infer_s_per_1000"),
+        ("Model size in MB (lower is better)", "size_mb"),
+    ):
+        vals = [max(0.0, float(m.get(field, 0.0))) for m in entry["models"].values()]
+        top = max(vals) or 1.0
+        charts.append((
+            title,
+            [
+                (BENCHMARK_MODELS.get(k, k), float(m.get(field, 0.0)), 100.0 * max(0.0, float(m.get(field, 0.0))) / top)
+                for k, m in entry["models"].items()
+            ],
+        ))
     llm = [json.loads(f.read_text()) for f in sorted((ROOT / "llm_results").glob(f"{prop}_*.json"))]
-    return render_template("compare.html", llm=llm, properties=PROPERTIES, prop=prop, entry=entry,
-                           models=MODELS, charts=charts, paper=PAPER.get(prop),
-                           machine=RESULTS["machine"])
+    return render_template(
+        "compare.html",
+        llm=llm,
+        properties=PROPERTIES,
+        prop=prop,
+        entry=entry,
+        models=BENCHMARK_MODELS,
+        model_meta=MODEL_META,
+        charts=charts,
+        paper=PAPER.get(prop),
+        machine=results["machine"],
+    )
 
 
 @app.route("/about")
 def about():
-    return render_template("about.html", properties=PROPERTIES, results=RESULTS["properties"])
+    results = json.loads((ROOT / "models" / "results.json").read_text())
+    return render_template("about.html", properties=PROPERTIES, results=results["properties"])
 
 
 if __name__ == "__main__":
