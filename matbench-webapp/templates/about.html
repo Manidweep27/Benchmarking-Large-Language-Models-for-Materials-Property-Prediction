@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}About{% endblock %}
+{% block content %}
+<h1>About this project</h1>
+<p><b>Resource-Efficient Benchmarking of LLMs for Materials Property Prediction.</b> The study asks how much accuracy you get for the time, memory and storage you spend.</p>
+<h2>Method in this prototype</h2>
+<ol>
+  <li>Data: Materials Project values (Matbench files from the CrabNet repository), one row per composition, up to 10,000 per property.</li>
+  <li>Features: statistics of element properties computed from the formula.</li>
+  <li>Split: 80% training, 10% validation, 10% test, fixed random seed.</li>
+  <li>Models: Random Forest, XGBoost and SVR with fixed settings (not tuned yet).</li>
+</ol>
+<h2>Data used</h2>
+<ul>{% for key, e in results.items() %}<li>{{ properties[key].name }}: {{ e.n }} compositions</li>{% endfor %}</ul>
+<h2>Planned for the final version</h2>
+<ul><li>LLM4Mat-Bench's own data splits</li><li>Official LLM-Prop and Llama runs</li><li>Repeated runs and tuning</li><li>Charts export and online hosting</li></ul>
+<h2>Reference</h2>
+<p>Rubungo et al., LLM4Mat-Bench, arXiv:2411.00177.</p>
+{% endblock %}

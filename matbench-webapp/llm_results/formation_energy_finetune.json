@@ -1,0 +1,18 @@
+{
+  "method": "fine-tuned, 20 epochs",
+  "train_s": 193.505880106,
+  "n_test": 1000,
+  "infer_s_per_1000": 0.27835653800002547,
+  "invalid_pct": 0.0,
+  "mae": 0.2598106967706976,
+  "rmse": 0.4245149504896826,
+  "r2": 0.8636892186583573,
+  "mad_mae": 3.8070622062932964,
+  "model": "t5-small",
+  "property": "formation_energy",
+  "hardware": "Tesla T4",
+  "params_m": 35.331329,
+  "size_mb": 141.325316,
+  "vram_mb": 771.66592,
+  "trial": false
+}

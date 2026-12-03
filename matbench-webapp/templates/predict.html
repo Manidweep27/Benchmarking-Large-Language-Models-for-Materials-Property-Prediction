@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Predict{% endblock %}
+{% block content %}
+<h1>Predict a material property</h1>
+<form method="post" class="card">
+  <label>Chemical formula
+    <input name="formula" value="{{ formula }}" placeholder="e.g. SiO2, GaAs, Ca3(PO4)2" required maxlength="100">
+  </label>
+  <label>Property
+    <select name="property">
+      {% for key, p in properties.items() %}<option value="{{ key }}" {% if key == prop %}selected{% endif %}>{{ p.name }} ({{ p.unit }})</option>{% endfor %}
+    </select>
+  </label>
+  <button>Predict</button>
+  {% if has_llm %}<div style="flex-basis:100%"><input type="checkbox" name="llm" id="llm" {% if use_llm %}checked{% endif %}> <span>Include LLMs (slower; the first run downloads Qwen)</span></div>{% endif %}
+</form>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if result %}
+<h2>{{ properties[prop].name }} of {{ formula }}</h2>
+<div class="scroll"><table>
+  <tr><th>Model</th><th>Prediction ({{ properties[prop].unit }})</th><th>Test R²</th><th>Model size (MB)</th></tr>
+  {% for label, value, m, note in result.rows %}
+  <tr><td>{{ label }}</td><td>{% if value is none %}{{ note }}{% else %}<b>{{ "%.3f"|format(value) }}</b>{% endif %}</td><td>{{ "%.3f"|format(m.r2) if m else "not evaluated" }}</td><td>{{ "%.1f"|format(m.size_mb) if m else "-" }}</td></tr>
+  {% endfor %}
+</table></div>
+{% if not has_llm %}<p class="note">To add LLM predictions, run: pip install torch transformers, then restart the app.</p>{% endif %}
+{% if result.known %}
+<p>Dataset value (DFT calculated): <b>{{ "%.3f"|format(result.known[0]) }} {{ properties[prop].unit }}</b>. This composition was in the <b>{{ result.known[1] }}</b> set{% if result.known[1] == 'training' %}, so the models have already seen it and the match will look better than for a new material{% endif %}.</p>
+{% else %}
+<p>This composition is not in our dataset subset, so there is no value to compare against.</p>
+{% endif %}
+<p class="note">Predictions use composition only. Different crystal structures with the same formula get the same answer.</p>
+{% endif %}
+{% endblock %}

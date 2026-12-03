@@ -1,0 +1,27 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: Arial, Helvetica, sans-serif; background: #f6f7f9; color: #1b2a41; line-height: 1.5; }
+header { background: #1f3a5f; color: #fff; padding: 14px 16px; display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
+header strong { font-family: Georgia, serif; font-size: 22px; }
+header span { opacity: .8; font-size: 14px; }
+nav { margin-left: auto; display: flex; gap: 16px; }
+nav a { color: #fff; text-decoration: none; padding-bottom: 3px; }
+nav a.on { border-bottom: 3px solid #e0a33e; }
+main { max-width: 1000px; margin: 0 auto; padding: 16px; }
+h1, h2 { font-family: Georgia, serif; font-weight: 400; color: #1f3a5f; }
+h3 { font-size: 15px; margin: 0 0 12px; }
+.card { background: #fff; border: 1px solid #dde2ea; border-top: 4px solid #b07a26; border-radius: 8px; padding: 18px; }
+form { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; }
+label { display: flex; flex-direction: column; flex: 1 1 220px; font-size: 14px; gap: 4px; }
+input, select, button { font-size: 16px; padding: 10px; border: 1px solid #b8c0cc; border-radius: 6px; }
+button { background: #1f3a5f; color: #fff; border-color: #1f3a5f; cursor: pointer; padding: 10px 24px; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; background: #fff; font-size: 14px; }
+th { background: #1f3a5f; color: #fff; text-align: left; }
+th, td { padding: 9px 10px; border-bottom: 1px solid #dde2ea; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin-top: 18px; }
+.row { display: grid; grid-template-columns: 110px 1fr 50px; gap: 8px; align-items: center; font-size: 13px; margin: 6px 0; }
+.row i { display: block; height: 16px; background: #1f3a5f; border-radius: 3px; min-width: 2px; }
+.tabs a { display: inline-block; margin: 0 8px 8px 0; padding: 6px 14px; border: 1px solid #1f3a5f; border-radius: 20px; color: #1f3a5f; text-decoration: none; }
+.tabs a.on { background: #1f3a5f; color: #fff; }
+.error { color: #a32020; font-weight: 700; }
+.note { color: #5b6575; font-size: 14px; }
