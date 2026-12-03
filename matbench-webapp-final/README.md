@@ -1,73 +1,49 @@
-# MatBench Lite (prototype)
+---
+title: MatBench Multimodal Benchmark
+emoji: 🧪
+colorFrom: blue
+colorTo: indigo
+sdk: docker
+app_port: 7860
+pinned: false
+---
 
-Web app that predicts material properties from a chemical formula and compares
-Random Forest, XGBoost and SVR on accuracy and compute cost.
+# MatBench Multimodal Benchmark (Final Version)
 
-## Run it (Python 3.10 or newer)
+Resource-efficient benchmarking web app for materials property prediction across **Composition formulas**, **CIF crystal structure files**, **Composition batch files (`.csv`, `.tsv`, `.txt`, `.json`)**, and **Crystal Text Descriptions**.
+
+Compares **Classical ML baselines** (Random Forest, XGBoost, SVR/SVC), **CrabNet (Composition Self-Attention)**, and **LLM-Prop (Compact Text Transformer)**—plus optional HuggingFace LLMs—across:
+- **Band gap** (`eV`, regression)
+- **Formation energy** (`eV/atom`, regression)
+- **Bulk modulus** (`GPa`, log10 regression)
+- **Metal vs. Non-metal** (`is_metal`, `P(metal)`, binary classification)
+
+## Run locally (Python 3.10+)
 
     pip install -r requirements.txt
-    python train.py     # once; trains models and measures cost
-    python app.py       # then open http://127.0.0.1:5000
+    python train.py
+    python crabnet_model.py
+    python text_prop_model.py
+    python app.py       # open http://127.0.0.1:5000
 
-On macOS or Linux use `python3` if `python` is not found.
-macOS only: if XGBoost fails to load, run `brew install libomp`.
+## Deploy for free on Hugging Face Spaces (Docker)
 
-## LLM evaluation (Google Colab, free T4 GPU)
+This folder includes a `Dockerfile`, `.dockerignore`, and Hugging Face Space YAML frontmatter (`sdk: docker`, `app_port: 7860`).
 
-1. Open https://colab.research.google.com, new notebook, Runtime > Change runtime type > T4 GPU.
-2. Upload matbench-webapp.zip in the Files panel, then run:
-
-        !unzip -o matbench-webapp.zip
-        %cd matbench-webapp
-        !python llm_run.py fewshot --property band_gap --limit 20
-        !python llm_run.py fewshot --property band_gap
-        !python llm_run.py finetune --property band_gap
-        !zip -r llm_results.zip llm_results
-
-3. Download llm_results.zip, unzip it inside the project folder on your computer,
-   and refresh the Compare page.
-
-## LLMs on the Predict page
-
-1. On your computer: `pip install torch transformers`
-2. Qwen downloads itself on first use.
-3. For T5-small, run in Colab:
-
-        !python llm_run.py finetune --property band_gap
-        !zip -r t5_files.zip llm_models llm_results
-
-   Unzip t5_files.zip into the project folder (llm_models and llm_results next to app.py).
-
-## LLM-Prop (our version)
-
-In Colab with a T4 GPU:
-
-        !python llmprop_run.py --property band_gap
-        !zip -r llmprop_files.zip llm_models/band_gap_llmprop llm_results/band_gap_llmprop.json
-
-Unzip llmprop_files.zip into the project folder, then restart the app.
+1. Create a free **Docker** Space at https://huggingface.co/new-space (CPU basic — 2 vCPU, 16 GB RAM, \$0).
+2. Upload the contents of `matbench-webapp-final/` to the Space (or push via Git to `https://huggingface.co/spaces/<your-user>/<your-space>`).
+3. Hugging Face Spaces will automatically build the `Dockerfile` and serve `app:app` via `gunicorn` on port `7860`.
 
 ## Files
 
 | File | Purpose |
 |---|---|
-| features.py | Formula parsing and feature calculation |
-| train.py | Training, evaluation, resource measurement |
-| llm_run.py | LLM evaluation on GPU |
-| llmprop_run.py | LLM-Prop style training |
-| llm_predict.py | LLM predictions in the web app |
-| app.py | Flask web server |
-| config.py | Properties, models, values quoted from the paper |
-| templates/, static/ | Web pages and styling |
-| data/ | Datasets |
-
-## Data
-
-Matbench Materials Project files and Magpie element properties, taken from the
-CrabNet repository (https://github.com/anthony-wang/CrabNet, MIT licence).
-This is not LLM4Mat-Bench's own data split.
-
-## Limits
-
-Composition only; one run with a fixed seed; no hyperparameter tuning; LLM results
-appear only after you run llm_run.py. Timings depend on the computer.
+| `app.py` | Flask web interface & REST API (`/api/cif`, `/api/predict`) |
+| `predictor_api.py` | Unified `MaterialsPropertyPredictor` multimodal gateway |
+| `input_parsers.py` | CIF parser, crystal text generator, and composition file parser |
+| `features.py` | Formula parsing, `canonical_formula`, and Magpie features |
+| `train.py` | Trains Random Forest, XGBoost, and SVR/SVC (80/10/10 split) |
+| `crabnet_model.py` | PyTorch CrabNet-style element attention regressor/classifier |
+| `text_prop_model.py` | PyTorch compact LLM-Prop text transformer regressor/classifier |
+| `samples/` | Sample `.cif`, `.csv`, and `.txt` files for testing |
+| `data/` | Materials Project / CrabNet datasets (`band_gap`, `formation_energy`, `bulk_modulus`, `is_metal`) |

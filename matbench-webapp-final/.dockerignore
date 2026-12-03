@@ -1,0 +1,10 @@
+.git/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+backend/.env
+frontend/node_modules/
+frontend/dist/
+llm_models/
