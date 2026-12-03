@@ -1,0 +1,11 @@
+flask>=3.0
+psycopg[binary]>=3.2
+numpy
+pandas
+scikit-learn>=1.4
+xgboost>=2.0
+joblib
+psutil
+pymatgen>=2024.2.20
+torch
+transformers

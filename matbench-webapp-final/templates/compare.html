@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}Compare Models{% endblock %}
+{% block content %}
+{% set is_cls = (task == 'classification') %}
+<h1>Stage 7 &amp; 8 · Accuracy vs. Resource Efficiency</h1>
+<p class="tabs">{% for key, p in properties.items() %}<a href="?property={{ key }}" {% if key == prop %}class="on"{% endif %}>{{ p.name }}</a>{% endfor %}</p>
+<p>{{ entry.n }} compositions: {{ entry.n_train }} training (80%), {{ entry.n_test }} testing (10%). Measured on: {{ machine }}.
+{% if is_cls %}Binary classification task (Metal vs. Non-metal, evaluated by ROC AUC and Accuracy).
+{% elif properties[prop].log10 %}MAE and RMSE are in log10(GPa).
+{% else %}MAE and RMSE are in {{ properties[prop].unit }}.{% endif %}</p>
+
+<div class="scroll"><table>
+  <thead>
+    <tr>
+      <th>Model</th>
+      <th>Family</th>
+      <th>Input Representation</th>
+      {% if is_cls %}
+      <th>ROC AUC</th>
+      <th>Accuracy</th>
+      {% else %}
+      <th>MAE</th>
+      <th>RMSE</th>
+      <th>R²</th>
+      <th>MAD:MAE</th>
+      {% endif %}
+      <th>Train (s)</th>
+      <th>Predict (s/1000)</th>
+      <th>RAM (MB)</th>
+      <th>Size (MB)</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for key, m in entry.models.items() %}
+    <tr {% if key in ('crabnet', 'textprop') %}class="highlight-row"{% endif %}>
+      <td><b>{{ models.get(key, key) }}</b></td>
+      <td>{{ model_meta[key].family if key in model_meta else "-" }}</td>
+      <td>{{ model_meta[key].input if key in model_meta else "-" }}</td>
+      {% if is_cls %}
+      <td><b>{{ "%.3f"|format(m.roc_auc) if m.get('roc_auc') is not none else "-" }}</b></td>
+      <td>{{ "%.3f"|format(m.accuracy) if m.get('accuracy') is not none else "-" }}</td>
+      {% else %}
+      <td>{{ "%.3f"|format(m.mae) }}</td>
+      <td>{{ "%.3f"|format(m.rmse) }}</td>
+      <td>{{ "%.3f"|format(m.r2) }}</td>
+      <td><b>{{ "%.2f"|format(m.mad_mae) }}</b></td>
+      {% endif %}
+      <td>{{ "%.1f"|format(m.train_s) }}</td>
+      <td>{{ "%.3f"|format(m.infer_s_per_1000) }}</td>
+      <td>{{ "%.0f"|format(m.ram_mb) }}</td>
+      <td>{{ "%.2f"|format(m.size_mb) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table></div>
+
+<div class="charts">
+{% for title, bars in charts %}
+  <div class="card chart"><h3>{{ title }}</h3>
+  {% for label, value, width in bars %}
+    <div class="row"><span>{{ label }}</span><div><i style="width: {{ width }}%"></i></div><b>{{ "%.2f"|format(value) }}</b></div>
+  {% endfor %}
+  </div>
+{% endfor %}
+</div>
+
+<h2>LLM4Mat-Bench GPU Runs (Our Evaluations)</h2>
+{% if llm %}
+<p class="note">Same data file and 80/10/10 split as the table above. Timings reflect the hardware shown per row.</p>
+<div class="scroll"><table>
+  <thead>
+    <tr>
+      <th>Model</th><th>Method</th>
+      {% if is_cls %}<th>ROC AUC</th><th>Accuracy</th>{% else %}<th>MAE</th><th>R²</th><th>MAD:MAE</th>{% endif %}
+      <th>Train (s)</th><th>Predict (s/1000)</th><th>VRAM (MB)</th><th>Size (MB)</th><th>Params (M)</th><th>Hardware</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for r in llm %}
+    <tr>
+      <td><b>{{ r.model }}</b>{% if r.trial %} (trial){% endif %}</td>
+      <td>{{ r.method }}</td>
+      {% if is_cls %}
+      <td><b>{{ "%.3f"|format(r.roc_auc) if r.get('roc_auc') is not none else "-" }}</b></td>
+      <td>{{ "%.3f"|format(r.accuracy) if r.get('accuracy') is not none else "-" }}</td>
+      {% else %}
+      <td>{{ "%.3f"|format(r.mae) if r.get('mae') is not none else "-" }}</td>
+      <td>{{ "%.3f"|format(r.r2) if r.get('r2') is not none else "-" }}</td>
+      <td><b>{{ "%.2f"|format(r.mad_mae) if r.get('mad_mae') is not none else "-" }}</b></td>
+      {% endif %}
+      <td>{{ "%.0f"|format(r.train_s) }}</td>
+      <td>{{ "%.1f"|format(r.infer_s_per_1000) }}</td>
+      <td>{{ "%.0f"|format(r.vram_mb) if r.vram_mb else "-" }}</td>
+      <td>{{ "%.1f"|format(r.size_mb) }}</td>
+      <td>{{ "%.1f"|format(r.params_m) if r.params_m else "-" }}</td>
+      <td>{{ r.hardware }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table></div>
+{% else %}
+<p class="note">No GPU LLM evaluation JSONs found for this property yet.</p>
+{% endif %}
+
+{% if paper_rows %}
+<h2>LLM4Mat-Bench Paper Reference (Original Authors)</h2>
+<p class="note">Quoted from Rubungo et al., LLM4Mat-Bench (Mach. Learn.: Sci. Technol. 6, 2025). Covers Comp., CIF, and Descr. modalities across MatBERT-109M, LLM-Prop-35M, CGCNN, Llama 2, Gemma 2, and Mistral. Different splits from ours; reference only.</p>
+<div class="scroll"><table>
+  <thead>
+    <tr>
+      <th>Modality</th><th>Model</th>
+      {% if is_cls %}<th>ROC AUC</th>{% else %}<th>MAD:MAE</th><th>MAE</th>{% endif %}
+      <th>Source</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in paper_rows %}
+    <tr>
+      <td><span class="badge">{{ row.modality }}</span></td>
+      <td><b>{{ row.model }}</b></td>
+      {% if is_cls %}
+      <td><b>{{ "%.3f"|format(row.roc_auc) }}</b></td>
+      {% else %}
+      <td><b>{{ "%.3f"|format(row.mad_mae) }}</b></td>
+      <td>{{ "%.3f"|format(row.mae) }}</td>
+      {% endif %}
+      <td class="note">{{ row.note }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+{% endblock %}

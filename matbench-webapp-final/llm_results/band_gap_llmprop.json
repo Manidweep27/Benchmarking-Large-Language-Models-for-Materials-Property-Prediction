@@ -1,0 +1,18 @@
+{
+  "model": "LLM-Prop (our version)",
+  "method": "fine-tuned, 50 epochs",
+  "property": "band_gap",
+  "train_s": 398.43817975,
+  "n_test": 1000,
+  "infer_s_per_1000": 0.2860833479999201,
+  "invalid_pct": 0.0,
+  "mae": 0.541710120500946,
+  "rmse": 0.9619245916675224,
+  "r2": 0.6352718574146611,
+  "mad_mae": 2.448036286221985,
+  "hardware": "Tesla T4",
+  "params_m": 35.319489,
+  "size_mb": 141.277956,
+  "vram_mb": 1059.84,
+  "trial": false
+}

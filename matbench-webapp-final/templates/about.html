@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Architecture & About{% endblock %}
+{% block content %}
+<h1>Proposed Architecture &amp; Workflow</h1>
+<p><b>Resource-Efficient Benchmarking of LLMs for Materials Property Prediction.</b> End-to-end workflow from multi-format material representations to accuracy and compute-cost analysis.</p>
+
+<div class="arch-grid">
+  <div class="arch-stage">
+    <h4>1. Multi-Format Input</h4>
+    <ul>
+      <li><b>Composition:</b> Chemical formula (e.g. Fe₂O₃, NaCl, SiO₂) or composition file (CSV/TXT/JSON)</li>
+      <li><b>CIF:</b> Crystal structure file (<code>.cif</code>)</li>
+      <li><b>Crystal Text:</b> Structural description auto-generated from CIF or entered manually</li>
+    </ul>
+  </div>
+  <div class="arch-stage">
+    <h4>2. Dataset &amp; Split</h4>
+    <ul>
+      <li>Materials Project subset (up to 10,000 compositions per property)</li>
+      <li>Properties: Band gap (eV), Formation energy (eV/atom), Bulk modulus (GPa), Metal vs. Non-metal classification</li>
+      <li>Fixed 80% Train / 10% Validation / 10% Test split</li>
+    </ul>
+  </div>
+  <div class="arch-stage">
+    <h4>3. Preprocessing</h4>
+    <ul>
+      <li>Formula validation &amp; element symbol verification</li>
+      <li>Composition canonicalization &amp; duplicate handling</li>
+      <li>Consistent split lookup for DFT reference evaluation</li>
+    </ul>
+  </div>
+  <div class="arch-stage">
+    <h4>4. Representation Prep</h4>
+    <ul>
+      <li><b>Magpie Descriptors:</b> 113-dim element property statistics</li>
+      <li><b>CrabNet Tokens:</b> Element embeddings + fractional stoichiometry</li>
+      <li><b>CIF &amp; Text Prompts:</b> Lattice, space group, volume, density &amp; crystal text</li>
+    </ul>
+  </div>
+  <div class="arch-stage">
+    <h4>5. Algorithms / Models</h4>
+    <ul>
+      <li><b>Classical ML Baselines:</b> Random Forest, XGBoost, SVR</li>
+      <li><b>Composition Deep Learning:</b> CrabNet Self-Attention</li>
+      <li><b>Language Models:</b> LLM-Prop Compact Text Transformer, T5-small, Qwen2.5-0.5B</li>
+    </ul>
+  </div>
+  <div class="arch-stage">
+    <h4>6–8. Prediction &amp; Benchmarking</h4>
+    <ul>
+      <li>Unified <code>MaterialsPropertyPredictor</code> API &amp; ensemble output</li>
+      <li>Accuracy metrics: MAD:MAE, MAE, RMSE, R²</li>
+      <li>Resource efficiency: train time, inference latency, RAM/VRAM, model size</li>
+    </ul>
+  </div>
+</div>
+
+<h2>Dataset Subset Sizes</h2>
+<ul>
+  {% for key, e in results.items() %}
+  <li><b>{{ properties[key].name }}</b> ({{ properties[key].unit }}): {{ e.n }} compositions ({{ e.n_train }} train / {{ e.n_test }} test)</li>
+  {% endfor %}
+</ul>
+
+<h2>REST API Endpoints</h2>
+<div class="card card-blue">
+  <ul>
+    <li><code>POST /api/cif</code> — Parses uploaded or JSON CIF text and returns formula, space group, lattice, density, and generated crystal text description.</li>
+    <li><code>POST /api/predict</code> — Unified prediction gateway accepting <code>formula</code>, <code>cif_file_content</code>, <code>description</code>, or <code>composition_file</code> (CSV/TXT/JSON).</li>
+  </ul>
+</div>
+
+<h2>Reference</h2>
+<p>Rubungo et al., <i>LLM4Mat-Bench: Benchmarking Large Language Models for Materials Property Prediction</i>, arXiv:2411.00177.</p>
+{% endblock %}
