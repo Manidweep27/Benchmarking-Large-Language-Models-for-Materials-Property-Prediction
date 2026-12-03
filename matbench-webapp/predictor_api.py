@@ -1,0 +1,309 @@
+"""Unified Materials Property Predictor integrating CrabNet, Classical ML, and LLM4Mat.
+
+Adapts MaterialsPropertyPredictor from Welcome_To_Colab.ipynb to use real trained
+models (Random Forest, XGBoost, SVR, CrabNet Attention, Compact Text-Prop, and
+optional HuggingFace LLMs) across composition, CIF, and crystal-text inputs.
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import logging
+from pathlib import Path
+
+import joblib
+import numpy as np
+
+from config import BENCHMARK_MODELS, MODEL_META, MODELS, PROPERTIES
+from crabnet_model import predict_crabnet
+from features import featurize, parse_formula
+from input_parsers import normalize_formula, parse_cif
+from text_prop_model import format_material_prompt, predict_textprop
+from train import load as load_split_data, split
+
+ROOT = Path(__file__).parent
+log = logging.getLogger("predictor_api")
+HAS_HF = all(importlib.util.find_spec(m) for m in ("torch", "transformers"))
+
+
+def composition_key(formula: str) -> tuple[tuple[str, float], ...]:
+    comp = parse_formula(formula)
+    total = sum(comp.values()) or 1.0
+    return tuple(sorted((el, round(n / total, 4)) for el, n in comp.items()))
+
+
+def real_units(prop: str, value: float) -> float:
+    return 10 ** value if PROPERTIES[prop]["log10"] else value
+
+
+def sanitize_prediction(prop: str, value: float) -> float:
+    val = real_units(prop, float(value))
+    return max(val, 0.0) if prop == "band_gap" else val
+
+
+class MaterialsPropertyPredictor:
+    """Unified multi-modal materials property predictor (CrabNet + Classical ML + LLM4Mat)."""
+
+    def __init__(self) -> None:
+        if not (ROOT / "models" / "results.json").exists():
+            raise SystemExit("Models not found. Run 'python train.py' first.")
+        self.results = json.loads((ROOT / "models" / "results.json").read_text())
+        self.classical = {
+            (p, m): joblib.load(ROOT / "models" / f"{p}_{m}.joblib")
+            for p in PROPERTIES for m in MODELS
+        }
+        self.lookup = {p: self._build_lookup(p) for p in PROPERTIES}
+
+    def _build_lookup(self, prop: str) -> dict[tuple[tuple[str, float], ...], tuple[float, str]]:
+        _, y, formulas = load_split_data(prop)
+        tr, va, te = split(len(y))
+        table = {}
+        for name, idx in (("training", tr), ("validation", va), ("test", te)):
+            for i in idx:
+                table[composition_key(formulas[i])] = (float(y[i]), name)
+        return table
+
+    def parse_cif_to_description(self, cif_content: str) -> dict:
+        """Parse a CIF file string and return structure metadata + crystal text description."""
+        return parse_cif(cif_content)
+
+    def _optional_hf_rows(self, prop: str, formula: str, description: str = "") -> list[dict]:
+        rows = []
+        text_input = description.strip() or formula
+        # Check fine-tuned local HuggingFace checkpoints if present
+        if (ROOT / "llm_models" / f"{prop}_llmprop" / "head.pt").exists():
+            path = ROOT / "llm_results" / f"{prop}_llmprop.json"
+            stats = json.loads(path.read_text()) if path.exists() else None
+            try:
+                import llmprop_run
+                val = sanitize_prediction(prop, llmprop_run.predict(prop, text_input))
+                rows.append({
+                    "key": "llmprop_hf",
+                    "model": "LLM-Prop (T5-v1.1-small)",
+                    "family": "Task-Specific LM (35M)",
+                    "input_used": "Formula + Crystal Text" if description else "Formula",
+                    "value": val,
+                    "stats": stats,
+                    "note": "",
+                })
+            except Exception as e:
+                log.exception("LLM-Prop HF failed")
+                rows.append({
+                    "key": "llmprop_hf", "model": "LLM-Prop (T5-v1.1-small)",
+                    "family": "Task-Specific LM (35M)", "input_used": "Text",
+                    "value": None, "stats": stats, "note": f"could not run: {type(e).__name__}",
+                })
+
+        if (ROOT / "llm_models" / f"{prop}_t5" / "head.pt").exists():
+            path = ROOT / "llm_results" / f"{prop}_finetune.json"
+            stats = json.loads(path.read_text()) if path.exists() else None
+            try:
+                import llm_predict
+                val = sanitize_prediction(prop, llm_predict.t5(prop, formula))
+                rows.append({
+                    "key": "t5_hf", "model": "T5-small (fine-tuned)",
+                    "family": "Task-Specific LM (35M)", "input_used": "Formula",
+                    "value": val, "stats": stats, "note": "",
+                })
+            except Exception as e:
+                log.exception("T5 HF failed")
+                rows.append({
+                    "key": "t5_hf", "model": "T5-small (fine-tuned)",
+                    "family": "Task-Specific LM (35M)", "input_used": "Formula",
+                    "value": None, "stats": stats, "note": f"could not run: {type(e).__name__}",
+                })
+
+        # Qwen 5-shot
+        qwen_path = ROOT / "llm_results" / f"{prop}_fewshot.json"
+        qwen_stats = json.loads(qwen_path.read_text()) if qwen_path.exists() else None
+        if qwen_stats and qwen_stats.get("trial"):
+            qwen_stats = None
+        try:
+            import llm_predict
+            val = llm_predict.qwen(prop, formula)
+            rows.append({
+                "key": "qwen_fewshot", "model": "Qwen2.5-0.5B (5-shot)",
+                "family": "General-Purpose LLM", "input_used": "5-shot Prompt",
+                "value": val, "stats": qwen_stats,
+                "note": "" if val is not None else "no valid number in reply",
+            })
+        except Exception as e:
+            log.exception("Qwen HF failed")
+            rows.append({
+                "key": "qwen_fewshot", "model": "Qwen2.5-0.5B (5-shot)",
+                "family": "General-Purpose LLM", "input_used": "5-shot Prompt",
+                "value": None, "stats": qwen_stats, "note": f"could not run: {type(e).__name__}",
+            })
+        return rows
+
+    def predict(
+        self,
+        formula: str | None = None,
+        cif_file_content: str | None = None,
+        description: str | None = None,
+        property_name: str = "band_gap",
+        include_hf_llms: bool = False,
+    ) -> dict:
+        """Accept composition, CIF, and/or crystal description and return benchmark predictions."""
+        prop = property_name if property_name in PROPERTIES else "band_gap"
+        unit = PROPERTIES[prop]["unit"]
+        cif_meta = None
+        generated_description = ""
+
+        if cif_file_content and cif_file_content.strip():
+            cif_meta = self.parse_cif_to_description(cif_file_content)
+            generated_description = cif_meta["description"]
+            if not formula or not formula.strip():
+                formula = cif_meta["formula"]
+            if not description or not description.strip():
+                description = generated_description
+
+        if not formula or not formula.strip():
+            return {
+                "status": "failed",
+                "error": "Provide a chemical formula, a composition file, or a CIF crystal structure file.",
+            }
+
+        canonical_formula, comp_dict = normalize_formula(formula.strip())
+        total_atoms = sum(comp_dict.values()) or 1.0
+        comp_breakdown = [
+            {"element": el, "count": round(amt, 4), "fraction": round(amt / total_atoms, 4)}
+            for el, amt in sorted(comp_dict.items(), key=lambda kv: -kv[1])
+        ]
+
+        prop_stats = self.results["properties"][prop]["models"]
+        rows = []
+
+        # 1. Classical ML Baselines (Random Forest, XGBoost, SVR)
+        x = featurize(canonical_formula).reshape(1, -1)
+        for key, label in MODELS.items():
+            raw_val = float(self.classical[prop, key].predict(x)[0])
+            val = sanitize_prediction(prop, raw_val)
+            rows.append({
+                "key": key,
+                "model": label,
+                "family": MODEL_META[key]["family"],
+                "input_used": MODEL_META[key]["input"],
+                "value": val,
+                "stats": prop_stats.get(key),
+                "note": "",
+            })
+
+        # 2. CrabNet Composition Self-Attention (Welcome_To_Colab.ipynb Section 4)
+        if (ROOT / "models" / f"{prop}_crabnet.pt").exists():
+            val = sanitize_prediction(prop, predict_crabnet(prop, canonical_formula))
+            rows.append({
+                "key": "crabnet",
+                "model": BENCHMARK_MODELS["crabnet"],
+                "family": MODEL_META["crabnet"]["family"],
+                "input_used": MODEL_META["crabnet"]["input"],
+                "value": val,
+                "stats": prop_stats.get("crabnet"),
+                "note": "",
+            })
+
+        # 3. LLM-Prop Compact Text Transformer (Formula + Crystal Description)
+        desc_text = (description or "").strip()
+        if (ROOT / "models" / f"{prop}_textprop.pt").exists():
+            val = sanitize_prediction(prop, predict_textprop(prop, canonical_formula, desc_text))
+            rows.append({
+                "key": "textprop",
+                "model": BENCHMARK_MODELS["textprop"],
+                "family": MODEL_META["textprop"]["family"],
+                "input_used": "Formula + Crystal Text" if desc_text else "Formula Prompt",
+                "value": val,
+                "stats": prop_stats.get("textprop"),
+                "note": "",
+            })
+
+        # 4. Optional HuggingFace LLM models (if explicitly requested)
+        if include_hf_llms and HAS_HF:
+            rows.extend(self._optional_hf_rows(prop, canonical_formula, desc_text))
+
+        # 5. Unified Ensemble Prediction (weighted by inverse test MAE across benchmarked models)
+        weighted_vals, weights = [], []
+        for r in rows:
+            if r["value"] is not None and r.get("stats") and r["stats"].get("mae", 0) > 0:
+                w = 1.0 / float(r["stats"]["mae"])
+                weighted_vals.append(r["value"] * w)
+                weights.append(w)
+        if weighted_vals:
+            ensemble_val = float(sum(weighted_vals) / sum(weights))
+            raw_vals = [r["value"] for r in rows if r["value"] is not None]
+            spread = float(np.std(raw_vals)) if len(raw_vals) > 1 else 0.0
+        else:
+            raw_vals = [r["value"] for r in rows if r["value"] is not None]
+            ensemble_val = float(np.mean(raw_vals)) if raw_vals else None
+            spread = float(np.std(raw_vals)) if len(raw_vals) > 1 else 0.0
+
+        known = self.lookup[prop].get(composition_key(canonical_formula))
+        known_info = {"value": real_units(prop, known[0]), "split": known[1]} if known else None
+
+        predictions_dict = {
+            r["key"]: {
+                "model": r["model"],
+                "value": round(r["value"], 4) if r["value"] is not None else None,
+                "unit": unit,
+                "r2": round(r["stats"]["r2"], 4) if r.get("stats") else None,
+                "mad_mae": round(r["stats"]["mad_mae"], 3) if r.get("stats") else None,
+                "note": r["note"],
+            }
+            for r in rows
+        }
+
+        return {
+            "status": "success",
+            "property": prop,
+            "property_name": PROPERTIES[prop]["name"],
+            "unit": unit,
+            "formula": canonical_formula,
+            "inputs_received": {
+                "formula": canonical_formula,
+                "cif_provided": cif_meta is not None,
+                "description": desc_text or None,
+                "prompt_preview": format_material_prompt(canonical_formula, desc_text),
+            },
+            "cif_metadata": cif_meta,
+            "generated_description_from_cif": generated_description or None,
+            "composition_breakdown": comp_breakdown,
+            "rows": rows,
+            "predictions": predictions_dict,
+            "ensemble_prediction": {
+                "final_value": round(ensemble_val, 4) if ensemble_val is not None else None,
+                "spread_std": round(spread, 4),
+                "unit": unit,
+                "method": "Inverse-MAE weighted ensemble (CrabNet + Classical ML + LLM-Prop Compact)",
+            },
+            "known": known_info,
+        }
+
+    def predict_batch(self, items: list[dict], property_name: str = "band_gap",
+                      include_hf_llms: bool = False) -> dict:
+        """Run predictions for a list of parsed composition file records."""
+        prop = property_name if property_name in PROPERTIES else "band_gap"
+        results = []
+        abs_errors = []
+        for item in items:
+            res = self.predict(
+                formula=item["formula"],
+                description=item.get("description") or None,
+                property_name=prop,
+                include_hf_llms=include_hf_llms,
+            )
+            res["material_id"] = item.get("material_id", "")
+            res["file_target"] = item.get("target")
+            if item.get("target") is not None and res["ensemble_prediction"]["final_value"] is not None:
+                err = abs(res["ensemble_prediction"]["final_value"] - float(item["target"]))
+                res["abs_error"] = round(err, 4)
+                abs_errors.append(err)
+            results.append(res)
+
+        return {
+            "status": "success",
+            "property": prop,
+            "property_name": PROPERTIES[prop]["name"],
+            "unit": PROPERTIES[prop]["unit"],
+            "count": len(results),
+            "batch_mae": round(float(np.mean(abs_errors)), 4) if abs_errors else None,
+            "items": results,
+        }

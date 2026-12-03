@@ -1,0 +1,7 @@
+# Sample plain-text composition file (one formula per line, optional | description)
+Fe2O3 | Rhombohedral iron(III) oxide
+LiCoO2 | Layered lithium cobalt oxide
+TiO2 | Tetragonal titanium dioxide
+NaCl | Cubic rock-salt sodium chloride
+SiO2 | Trigonal quartz silicon dioxide
+GaAs | Cubic zincblende gallium arsenide

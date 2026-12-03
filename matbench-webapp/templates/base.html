@@ -3,17 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}{% endblock %} · MatBench Lite</title>
+<title>{% block title %}{% endblock %} · MatBench Benchmark</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
 <header>
-  <strong>MatBench Lite</strong>
-  <span>Resource-efficient materials property prediction · Prototype</span>
+  <strong>MatBench Multimodal Benchmark</strong>
+  <span>Resource-Efficient Benchmarking of LLMs, CrabNet &amp; Classical ML</span>
   <nav>
-    <a href="{{ url_for('predict') }}" {% if request.path == '/' %}class="on"{% endif %}>Predict</a>
-    <a href="{{ url_for('compare') }}" {% if request.path == '/compare' %}class="on"{% endif %}>Compare models</a>
-    <a href="{{ url_for('about') }}" {% if request.path == '/about' %}class="on"{% endif %}>About</a>
+    <a href="{{ url_for('predict') }}" {% if request.path == '/' %}class="on"{% endif %}>Predict &amp; Benchmark</a>
+    <a href="{{ url_for('compare') }}" {% if request.path == '/compare' %}class="on"{% endif %}>Compare Models</a>
+    <a href="{{ url_for('about') }}" {% if request.path == '/about' %}class="on"{% endif %}>Architecture &amp; About</a>
   </nav>
 </header>
 <main>{% block content %}{% endblock %}</main>
