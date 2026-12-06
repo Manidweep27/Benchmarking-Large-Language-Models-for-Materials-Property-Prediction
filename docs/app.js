@@ -133,6 +133,17 @@ window.loadSampleComp = async (name) => {
   await runPrediction();
 };
 
+window.runFormulaPreset = async (formula, propKey) => {
+  setMode('composition');
+  document.getElementById('formula-input').value = formula;
+  currentCifText = '';
+  currentCompText = '';
+  document.getElementById('description-input').value = '';
+  document.getElementById('prop-select').value = propKey;
+  document.querySelectorAll('.prop-select-mirror').forEach(s => s.value = propKey);
+  await runPrediction();
+};
+
 document.getElementById('check-api-btn').addEventListener('click', async () => {
   const st = document.getElementById('api-status');
   st.textContent = 'Checking...';
@@ -211,6 +222,18 @@ function renderSingle(res) {
       <td>${isCls ? fmt(r.accuracy) : fmt(r.mad_mae, 2)}</td>
       <td class="note">${r.note || '-'}</td>
     </tr>`).join('');
+  const chartItems = Object.values(res.predictions)
+    .filter(r => r.value !== null && r.value !== undefined)
+    .map(r => [r.model, Number(r.value), '#1f3a5f']);
+  if (res.ensemble_prediction.final_value !== null) {
+    chartItems.push(['Unified Ensemble', Number(res.ensemble_prediction.final_value), '#1f7a8c']);
+  }
+  if (res.known) {
+    chartItems.push(['DFT Reference', Number(res.known.value), '#1b7a43']);
+  }
+  const maxAbs = Math.max(...chartItems.map(x => Math.abs(x[1])), 1e-6);
+  const barsHtml = chartItems.map(([lbl, v, col]) => `
+    <div class="row"><span><b>${lbl}</b></span><div><i style="width:${Math.min(100, 100 * Math.abs(v) / maxAbs).toFixed(1)}%;background:${col};"></i></div><b>${fmt(v)}</b></div>`).join('');
   document.getElementById('predict-output').innerHTML = `
     <div class="banner">
       <div>
@@ -224,7 +247,8 @@ function renderSingle(res) {
     <div class="scroll"><table>
       <thead><tr><th>Model</th><th>Prediction (${res.unit})</th><th>${isCls ? 'ROC AUC' : 'R²'}</th><th>${isCls ? 'Accuracy' : 'MAD:MAE'}</th><th>Details</th></tr></thead>
       <tbody>${rowsHtml}</tbody>
-    </table></div>`;
+    </table></div>
+    <div class="card card-blue" style="margin-top:16px;"><h3>Visual Model Comparison (${res.property_name} · ${res.unit})</h3>${barsHtml}</div>`;
 }
 
 function renderBatch(res) {

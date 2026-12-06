@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Test Log{% endblock %}
+{% block content %}
+<h1>Demo &amp; Team Testing Log</h1>
+<p class="note">Every prediction run on the Predict page or via <code>POST /api/predict</code> is recorded locally so presenters and team members can review and compare test runs during the demo.</p>
+
+<div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
+  <button type="button" class="btn-secondary" onclick="exportHistoryCsv()">Export Test Log CSV</button>
+  <form method="post" action="{{ url_for('clear_history_route') }}" style="margin:0;">
+    <button type="submit" class="btn-secondary" style="border-color:#a32020; color:#a32020;">Clear Log</button>
+  </form>
+</div>
+
+{% if items %}
+<div class="scroll">
+  <table id="history-table">
+    <thead>
+      <tr>
+        <th>Time</th>
+        <th>Input Mode</th>
+        <th>Formula</th>
+        <th>Property</th>
+        <th>RF</th>
+        <th>XGBoost</th>
+        <th>SVR/SVC</th>
+        <th>CrabNet</th>
+        <th>LLM-Prop</th>
+        <th>Ensemble</th>
+        <th>DFT Reference</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for h in items %}
+      <tr>
+        <td class="note">{{ h.created_at }}</td>
+        <td>{{ h.source_mode }}</td>
+        <td><b>{{ h.formula }}</b></td>
+        <td>{{ h.property_name }}</td>
+        <td>{{ "%.3f"|format(h.predictions.rf.value) if h.predictions.get('rf') and h.predictions.rf.value is not none else "-" }}</td>
+        <td>{{ "%.3f"|format(h.predictions.xgb.value) if h.predictions.get('xgb') and h.predictions.xgb.value is not none else "-" }}</td>
+        <td>{{ "%.3f"|format(h.predictions.svr.value) if h.predictions.get('svr') and h.predictions.svr.value is not none else "-" }}</td>
+        <td><b>{{ "%.3f"|format(h.predictions.crabnet.value) if h.predictions.get('crabnet') and h.predictions.crabnet.value is not none else "-" }}</b></td>
+        <td>{{ "%.3f"|format(h.predictions.textprop.value) if h.predictions.get('textprop') and h.predictions.textprop.value is not none else "-" }}</td>
+        <td>
+          <b>{{ "%.3f"|format(h.ensemble_value) if h.ensemble_value is not none else "-" }} {{ h.unit }}</b>
+          {% if h.ensemble_label %}<br><small class="note">{{ h.ensemble_label }}</small>{% endif %}
+        </td>
+        <td>
+          {% if h.known_value is not none %}
+            {{ "%.3f"|format(h.known_value) }} {{ h.unit }} ({{ h.known_split }})
+          {% else %}
+            <span class="note">Not in subset</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<script>
+function exportHistoryCsv() {
+  const table = document.getElementById('history-table');
+  if (!table) return;
+  const rows = [...table.querySelectorAll('tr')].map(tr =>
+    [...tr.querySelectorAll('th,td')].map(td => `"${td.innerText.replace(/"/g, '""')}"`).join(',')
+  );
+  const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'matbench_demo_test_log.csv';
+  a.click();
+}
+</script>
+{% else %}
+<div class="card">
+  <p>No predictions logged yet. Go to <a href="{{ url_for('predict') }}">Predict &amp; Benchmark</a> and run any sample or custom material to populate the demo log.</p>
+</div>
+{% endif %}
+{% endblock %}

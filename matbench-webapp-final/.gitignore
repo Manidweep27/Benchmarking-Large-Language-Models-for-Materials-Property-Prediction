@@ -1,4 +1,4 @@
-﻿# Secrets
+# Secrets
 backend/.env
 .env
 
@@ -12,6 +12,7 @@ venv/
 frontend/node_modules/
 frontend/dist/
 
-# Large trained models
+# Large trained models & runtime DB
 models/
 llm_models/
+history.db

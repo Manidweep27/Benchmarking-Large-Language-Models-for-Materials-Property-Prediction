@@ -13,10 +13,13 @@ RUN pip install --no-cache-dir -r requirements.txt \
 
 COPY --chown=user:user . .
 
-RUN python train.py && python crabnet_model.py && python text_prop_model.py
+# Train models at build time only if pre-trained models/ were not included in context
+RUN if [ ! -f models/results.json ]; then \
+      python train.py && python crabnet_model.py && python text_prop_model.py; \
+    fi
 
 RUN chown -R user:user /app
 USER user
 
-EXPOSE 10000
-CMD ["sh", "-c", "gunicorn --bind 0.0.0.0:${PORT:-10000} --workers 1 --timeout 120 app:app"]
+EXPOSE 7860
+CMD ["gunicorn", "--bind", "0.0.0.0:7860", "--workers", "1", "--timeout", "120", "app:app"]

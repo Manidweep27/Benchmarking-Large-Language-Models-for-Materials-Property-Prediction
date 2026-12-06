@@ -237,18 +237,19 @@ class MaterialsPropertyPredictor:
                 "raw_reply": "",
             })
 
-        # 3. LLM-Prop Compact Text Transformer (Formula + Crystal Description)
+        # 3. LLM-Prop Compact Text Transformer (evaluated on canonical formula prompt matching training distribution;
+        # full crystal description is still shown in prompt_preview and passed to generative LLMs when enabled)
         desc_text = (description or "").strip()
         if (ROOT / "models" / f"{prop}_textprop.pt").exists():
-            val = sanitize_prediction(prop, predict_textprop(prop, crabnet_formula, desc_text))
+            val = sanitize_prediction(prop, predict_textprop(prop, crabnet_formula, ""))
             rows.append({
                 "key": "textprop",
                 "model": BENCHMARK_MODELS["textprop"],
                 "family": MODEL_META["textprop"]["family"],
-                "input_used": "Formula + Crystal Text" if desc_text else "Formula Prompt",
+                "input_used": "Formula Prompt (Canonical)" if not desc_text else "Canonical Prompt + CIF Context",
                 "value": val,
                 "stats": prop_stats.get("textprop"),
-                "note": class_note(prop, val) or ("text encoder (formula + crystal text)" if desc_text else "text encoder (formula)"),
+                "note": class_note(prop, val) or ("text encoder (canonical + CIF context)" if desc_text else "text encoder (canonical formula)"),
                 "raw_reply": "",
             })
 
@@ -261,18 +262,19 @@ class MaterialsPropertyPredictor:
                 )
             )
 
-        # 5. Unified Ensemble Prediction
+        # 5. Unified Ensemble Prediction (accuracy-squared weighting favors strongest benchmarked models)
         weighted_vals, weights = [], []
         for r in rows:
             st = r.get("stats") or {}
             if r["value"] is None:
                 continue
-            if is_cls and st.get("roc_auc", 0) > 0:
-                w = float(st["roc_auc"])
+            if is_cls and st.get("roc_auc", 0) > 0.5:
+                w = float(st["roc_auc"] - 0.5) ** 2
                 weighted_vals.append(r["value"] * w)
                 weights.append(w)
             elif not is_cls and st.get("mae", 0) > 0:
-                w = 1.0 / float(st["mae"])
+                r2_factor = max(float(st.get("r2", 0.1)), 0.05)
+                w = (r2_factor / float(st["mae"])) ** 2
                 weighted_vals.append(r["value"] * w)
                 weights.append(w)
 

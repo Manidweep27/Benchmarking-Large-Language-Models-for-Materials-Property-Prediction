@@ -87,12 +87,14 @@
       </div>
 
       <div class="sample-bar">
-        <span>Test with sample files:</span>
-        <button type="button" class="btn-secondary" onclick="loadSampleCif('sample_GaAs.cif')">Load GaAs CIF</button>
-        <button type="button" class="btn-secondary" onclick="loadSampleCif('sample_LiFePO4.cif')">Load LiFePO4 CIF</button>
-        <button type="button" class="btn-secondary" onclick="loadSampleCif('sample_SiO2.cif')">Load SiO2 CIF</button>
-        <button type="button" class="btn-secondary" onclick="loadSampleComp('sample_compositions.csv')">Load Sample CSV</button>
-        <button type="button" class="btn-secondary" onclick="loadSampleComp('sample_compositions.txt')">Load Sample TXT</button>
+        <span>Demo presets &amp; sample files:</span>
+        <button type="button" class="btn-secondary" onclick="runFormulaPreset('SiO2', 'band_gap')">SiO2 (Band Gap)</button>
+        <button type="button" class="btn-secondary" onclick="runFormulaPreset('Cu', 'is_metal')">Cu (Metal Check)</button>
+        <button type="button" class="btn-secondary" onclick="loadSampleCif('sample_GaAs.cif')">GaAs CIF</button>
+        <button type="button" class="btn-secondary" onclick="loadSampleCif('sample_LiFePO4.cif')">LiFePO4 CIF</button>
+        <button type="button" class="btn-secondary" onclick="loadSampleCif('sample_SiO2.cif')">SiO2 CIF</button>
+        <button type="button" class="btn-secondary" onclick="loadSampleComp('sample_compositions.csv')">Sample CSV</button>
+        <button type="button" class="btn-secondary" onclick="loadSampleComp('sample_compositions.txt')">Sample TXT</button>
       </div>
     </form>
 

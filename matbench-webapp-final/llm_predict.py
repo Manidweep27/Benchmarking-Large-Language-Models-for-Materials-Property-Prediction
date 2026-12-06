@@ -69,7 +69,10 @@ if __name__ == "__main__":
 
     prop = "band_gap"
     formulas, y, _, _, test = load_data(prop)
-    pred = np.array([t5(prop, f) for f in formulas[test]])
+    raw_preds = [t5(prop, f) for f in formulas[test]]
+    if any(v is None for v in raw_preds):
+        raise SystemExit(f"Trained T5 model not found in llm_models/{prop}_t5. Run 'python llm_run.py finetune --property {prop}' first.")
+    pred = np.array(raw_preds, dtype=float)
     recorded = json.loads((ROOT / "llm_results" / f"{prop}_finetune.json").read_text())
     print(f"MAE now:      {np.mean(np.abs(y[test] - pred)):.3f}")
     print(f"MAE recorded: {recorded['mae']:.3f}")

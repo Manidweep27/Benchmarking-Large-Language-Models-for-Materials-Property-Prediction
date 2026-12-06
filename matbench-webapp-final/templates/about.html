@@ -1,9 +1,21 @@
 {% extends "base.html" %}
-{% block title %}Architecture & About{% endblock %}
+{% block title %}Architecture & Demo Guide{% endblock %}
 {% block content %}
-<h1>Proposed Architecture &amp; Workflow</h1>
+<h1>Proposed Architecture, Working Process &amp; Demo Guide</h1>
 <p><b>Resource-Efficient Benchmarking of LLMs for Materials Property Prediction.</b> End-to-end workflow from multi-format material representations to accuracy and compute-cost analysis.</p>
 
+<div class="card card-teal">
+  <h3>Team Demo &amp; Live Testing Walkthrough (5 Minutes)</h3>
+  <ol style="margin:6px 0 0; padding-left:20px; font-size:14px;">
+    <li><b>Composition Prediction:</b> On <a href="{{ url_for('predict') }}">Predict &amp; Benchmark</a>, click <b>SiO2 (Band Gap)</b> or <b>Fe2O3 (Bulk Modulus)</b> to verify multi-model regression predictions against the DFT reference value.</li>
+    <li><b>Binary Classification:</b> Click <b>Cu (Metal Check)</b> (or switch property to <i>Metal vs. Non-metal</i>) to verify probability <code>P(metal)</code> and <code>SVC</code> / <code>Random Forest</code> / <code>CrabNet</code> classification.</li>
+    <li><b>CIF Upload &amp; Crystal Text Generation:</b> Click <b>GaAs CIF</b> or <b>LiFePO4 CIF</b> (or upload your own <code>.cif</code>) to demonstrate Stage 1–4 parsing: space group, lattice parameters, volume, density, and auto-generated crystal text description.</li>
+    <li><b>Batch Composition File Benchmark:</b> Click <b>Sample CSV</b> or <b>Sample TXT</b> to benchmark 6–7 materials at once and export the results table as CSV.</li>
+    <li><b>Accuracy vs. Cost &amp; Test Log:</b> Open <a href="{{ url_for('compare') }}">Compare Models</a> to show <code>MAD:MAE</code>, <code>ROC AUC</code>, training time, RAM, and model size vs. LLM4Mat-Bench paper baselines, then open <a href="{{ url_for('history_page') }}">Test Log</a> to review all tested materials.</li>
+  </ol>
+</div>
+
+<h2>9-Stage System Architecture</h2>
 <div class="arch-grid">
   <div class="arch-stage">
     <h4>1. Multi-Format Input</h4>
@@ -16,7 +28,7 @@
   <div class="arch-stage">
     <h4>2. Dataset &amp; Split</h4>
     <ul>
-      <li>Materials Project subset (up to 10,000 compositions per property)</li>
+      <li>Materials Project subset (10,000 compositions per task)</li>
       <li>Properties: Band gap (eV), Formation energy (eV/atom), Bulk modulus (GPa), Metal vs. Non-metal classification</li>
       <li>Fixed 80% Train / 10% Validation / 10% Test split</li>
     </ul>
@@ -24,8 +36,8 @@
   <div class="arch-stage">
     <h4>3. Preprocessing</h4>
     <ul>
-      <li>Formula validation &amp; element symbol verification</li>
-      <li>Composition canonicalization &amp; duplicate handling</li>
+      <li>Formula validation &amp; canonicalization (<code>MgO → Mg1O1</code>)</li>
+      <li>CIF cleaning &amp; duplicate-safe composition lookup</li>
       <li>Consistent split lookup for DFT reference evaluation</li>
     </ul>
   </div>
@@ -40,7 +52,7 @@
   <div class="arch-stage">
     <h4>5. Algorithms / Models</h4>
     <ul>
-      <li><b>Classical ML Baselines:</b> Random Forest, XGBoost, SVR</li>
+      <li><b>Classical ML Baselines:</b> Random Forest, XGBoost, SVR / SVC</li>
       <li><b>Composition Deep Learning:</b> CrabNet Self-Attention</li>
       <li><b>Language Models:</b> LLM-Prop Compact Text Transformer, T5-small, Qwen2.5-0.5B</li>
     </ul>
@@ -48,8 +60,8 @@
   <div class="arch-stage">
     <h4>6–8. Prediction &amp; Benchmarking</h4>
     <ul>
-      <li>Unified <code>MaterialsPropertyPredictor</code> API &amp; ensemble output</li>
-      <li>Accuracy metrics: MAD:MAE, MAE, RMSE, R²</li>
+      <li>Unified <code>MaterialsPropertyPredictor</code> API &amp; accuracy-weighted ensemble</li>
+      <li>Accuracy metrics: MAD:MAE, MAE, RMSE, R², ROC AUC, Accuracy</li>
       <li>Resource efficiency: train time, inference latency, RAM/VRAM, model size</li>
     </ul>
   </div>
@@ -71,5 +83,5 @@
 </div>
 
 <h2>Reference</h2>
-<p>Rubungo et al., <i>LLM4Mat-Bench: Benchmarking Large Language Models for Materials Property Prediction</i>, arXiv:2411.00177.</p>
+<p>Rubungo et al., <i>LLM4Mat-Bench: Benchmarking Large Language Models for Materials Property Prediction</i>, Mach. Learn.: Sci. Technol. 6 (2025) 020501 / arXiv:2411.00177.</p>
 {% endblock %}

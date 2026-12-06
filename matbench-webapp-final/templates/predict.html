@@ -88,12 +88,15 @@
   </div>
 
   <div class="sample-bar">
-    <span>Test with sample files:</span>
-    <button type="button" class="btn-secondary" onclick="loadSampleCif('sample_GaAs.cif')">Load GaAs CIF</button>
-    <button type="button" class="btn-secondary" onclick="loadSampleCif('sample_LiFePO4.cif')">Load LiFePO4 CIF</button>
-    <button type="button" class="btn-secondary" onclick="loadSampleCif('sample_SiO2.cif')">Load SiO2 CIF</button>
-    <button type="button" class="btn-secondary" onclick="loadSampleComp('sample_compositions.csv')">Load Sample CSV</button>
-    <button type="button" class="btn-secondary" onclick="loadSampleComp('sample_compositions.txt')">Load Sample TXT</button>
+    <span>Demo presets &amp; sample files:</span>
+    <button type="button" class="btn-secondary" onclick="runFormulaPreset('SiO2', 'band_gap')">SiO2 (Band Gap)</button>
+    <button type="button" class="btn-secondary" onclick="runFormulaPreset('Cu', 'is_metal')">Cu (Metal Check)</button>
+    <button type="button" class="btn-secondary" onclick="runFormulaPreset('Fe2O3', 'bulk_modulus')">Fe2O3 (Bulk Modulus)</button>
+    <button type="button" class="btn-secondary" onclick="loadSampleCif('sample_GaAs.cif')">GaAs CIF</button>
+    <button type="button" class="btn-secondary" onclick="loadSampleCif('sample_LiFePO4.cif')">LiFePO4 CIF</button>
+    <button type="button" class="btn-secondary" onclick="loadSampleCif('sample_SiO2.cif')">SiO2 CIF</button>
+    <button type="button" class="btn-secondary" onclick="loadSampleComp('sample_compositions.csv')">Sample CSV</button>
+    <button type="button" class="btn-secondary" onclick="loadSampleComp('sample_compositions.txt')">Sample TXT</button>
     <span style="margin-left:auto; font-weight:400;">
       Download:
       {% for s in samples %}
@@ -222,9 +225,23 @@
   </table>
 </div>
 
+{% if pred_chart %}
+<div class="card card-blue" style="margin-top:16px;">
+  <h3>Visual Model Comparison ({{ result.property_name }} · {{ result.unit }})</h3>
+  {% for bar in pred_chart %}
+  <div class="row">
+    <span><b>{{ bar.label }}</b></span>
+    <div><i style="width:{{ "%.1f"|format(bar.pct) }}%; background:{% if bar.kind == 'dft' %}#1b7a43{% elif bar.kind == 'ensemble' %}#1f7a8c{% else %}#1f3a5f{% endif %};"></i></div>
+    <b>{{ "%.3f"|format(bar.value) }}</b>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
 {% if result.known %}
-<p class="note">Dataset reference (DFT): <b>{% if result.known.label %}{{ result.known.label }}{% else %}{{ "%.3f"|format(result.known.value) }} {{ result.unit }}{% endif %}</b> (from the <b>{{ result.known.split }}</b> split).
+<p class="note">Dataset reference (DFT-PBE, Materials Project): <b>{% if result.known.label %}{{ result.known.label }}{% else %}{{ "%.3f"|format(result.known.value) }} {{ result.unit }}{% endif %}</b> (from the <b>{{ result.known.split }}</b> split).
   {% if result.known.split == 'training' %}Models saw this composition during training.{% endif %}
+  Note: DFT-PBE band gaps can systematically underestimate experimental semiconductor gaps (e.g. GaAs).
 </p>
 {% endif %}
 
@@ -383,6 +400,17 @@ async function loadSampleComp(filename) {
   document.getElementById('composition_filename').value = filename;
   document.getElementById('cif_content').value = '';
   document.getElementById('description-input').value = '';
+  document.getElementById('predict-form').submit();
+}
+
+function runFormulaPreset(formula, propKey) {
+  setMode('composition');
+  document.getElementById('formula-input').value = formula;
+  document.getElementById('cif_content').value = '';
+  document.getElementById('composition_content').value = '';
+  document.getElementById('description-input').value = '';
+  mainProp.value = propKey;
+  document.querySelectorAll('.prop-select-mirror').forEach(s => s.value = propKey);
   document.getElementById('predict-form').submit();
 }
 
