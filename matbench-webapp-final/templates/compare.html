@@ -4,10 +4,35 @@
 {% set is_cls = (task == 'classification') %}
 <h1>Stage 7 &amp; 8 · Accuracy vs. Resource Efficiency</h1>
 <p class="tabs">{% for key, p in properties.items() %}<a href="?property={{ key }}" {% if key == prop %}class="on"{% endif %}>{{ p.name }}</a>{% endfor %}</p>
-<p>{{ entry.n }} compositions: {{ entry.n_train }} training (80%), {{ entry.n_test }} testing (10%). Measured on: {{ machine }}.
-{% if is_cls %}Binary classification task (Metal vs. Non-metal, evaluated by ROC AUC and Accuracy).
-{% elif properties[prop].log10 %}MAE and RMSE are in log10(GPa).
-{% else %}MAE and RMSE are in {{ properties[prop].unit }}.{% endif %}</p>
+
+<div class="card card-teal">
+  <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+    <div>
+      <b>{{ properties[prop].name }} ({{ properties[prop].unit }})</b> · {{ entry.n }} unique compositions:
+      <b>{{ entry.n_train }}</b> train (80%), <b>{{ entry.n - entry.n_train - entry.n_test }}</b> validation (10%), <b>{{ entry.n_test }}</b> test (10%).
+      <br>
+      <span class="note">Measured on: {{ machine }}.
+        {% if is_cls %}Binary classification task (Metal vs. Non-metal, evaluated by ROC AUC and Accuracy).
+        {% elif properties[prop].log10 %}MAE and RMSE are evaluated in log10(GPa).
+        {% else %}MAE and RMSE are evaluated in {{ properties[prop].unit }}.{% endif %}
+      </span>
+    </div>
+  </div>
+  <div class="download-bar">
+    <span>Download Dataset Splits:</span>
+    <a class="btn-secondary btn-teal" href="{{ url_for('download_dataset', prop=prop, split='train', limit=1000) }}">Train Sample (1,000 rows CSV)</a>
+    <a class="btn-secondary" href="{{ url_for('download_dataset', prop=prop, split='train') }}">Full Train Split ({{ entry.n_train }} CSV)</a>
+    <a class="btn-secondary" href="{{ url_for('download_dataset', prop=prop, split='test') }}">Test Split ({{ entry.n_test }} CSV)</a>
+    <a class="btn-secondary" href="{{ url_for('download_dataset', prop=prop, split='val') }}">Validation Split (CSV)</a>
+    <a class="btn-secondary" href="{{ url_for('download_dataset', prop=prop, split='all') }}">Full Dataset ({{ entry.n }} CSV)</a>
+  </div>
+  <div class="download-bar" style="margin-top:8px; padding-top:8px; border-top:1px dashed #d5dde8;">
+    <span>Download Benchmark Results:</span>
+    <a class="btn-secondary btn-teal" href="{{ url_for('download_results', prop=prop, format='csv') }}">Benchmark Metrics (CSV)</a>
+    <a class="btn-secondary" href="{{ url_for('download_results', prop=prop, format='json') }}">Benchmark Metrics (JSON)</a>
+    <a class="btn-secondary btn-teal" href="{{ url_for('download_predictions', prop=prop) }}">Test-Set Predictions vs. Actuals ({{ entry.n_test }} rows CSV)</a>
+  </div>
+</div>
 
 <div class="scroll"><table>
   <thead>
@@ -99,7 +124,7 @@
   </tbody>
 </table></div>
 {% else %}
-<p class="note">No GPU LLM evaluation JSONs found for this property yet.</p>
+<p class="note">No GPU LLM evaluation JSONs found for this property yet. Use the download links above to run external Colab evaluations on this exact split.</p>
 {% endif %}
 
 {% if paper_rows %}

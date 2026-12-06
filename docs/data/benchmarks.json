@@ -18,6 +18,18 @@
       "log10": true,
       "task": "regression"
     },
+    "shear_modulus": {
+      "name": "Shear modulus",
+      "unit": "GPa",
+      "log10": true,
+      "task": "regression"
+    },
+    "energy_above_hull": {
+      "name": "Stability (E_hull)",
+      "unit": "eV/atom",
+      "log10": false,
+      "task": "regression"
+    },
     "is_metal": {
       "name": "Metal vs. Non-metal",
       "unit": "P(metal)",
@@ -48,6 +60,20 @@
       "textprop": "LLM-Prop (Compact Text)"
     },
     "bulk_modulus": {
+      "rf": "Random Forest",
+      "xgb": "XGBoost",
+      "svr": "SVR",
+      "crabnet": "CrabNet (Attention)",
+      "textprop": "LLM-Prop (Compact Text)"
+    },
+    "shear_modulus": {
+      "rf": "Random Forest",
+      "xgb": "XGBoost",
+      "svr": "SVR",
+      "crabnet": "CrabNet (Attention)",
+      "textprop": "LLM-Prop (Compact Text)"
+    },
+    "energy_above_hull": {
       "rf": "Random Forest",
       "xgb": "XGBoost",
       "svr": "SVR",
@@ -273,6 +299,134 @@
           }
         }
       },
+      "shear_modulus": {
+        "n": 9723,
+        "n_train": 7778,
+        "n_test": 973,
+        "models": {
+          "rf": {
+            "train_s": 1.141527900006622,
+            "infer_s_per_1000": 0.02821264131653208,
+            "ram_mb": 55.447552,
+            "size_mb": 10.154095,
+            "invalid_pct": 0.0,
+            "mae": 0.10338811049441479,
+            "rmse": 0.15204850844787618,
+            "r2": 0.8231823483721207,
+            "mad_mae": 2.749471967233415
+          },
+          "xgb": {
+            "train_s": 4.614245800010394,
+            "infer_s_per_1000": 0.008050976347423256,
+            "ram_mb": 58.707968,
+            "size_mb": 1.115426,
+            "invalid_pct": 0.0,
+            "mae": 0.0954794974994971,
+            "rmse": 0.14249342045552224,
+            "r2": 0.8447073457534603,
+            "mad_mae": 2.9772120611665507
+          },
+          "svr": {
+            "train_s": 7.599089000024833,
+            "infer_s_per_1000": 0.3709644398662546,
+            "ram_mb": 183.31648,
+            "size_mb": 2.172581,
+            "invalid_pct": 0.0,
+            "mae": 0.1122442629932985,
+            "rmse": 0.15999062469698377,
+            "r2": 0.8042280989106529,
+            "mad_mae": 2.53253666574118
+          },
+          "crabnet": {
+            "train_s": 38.67356769996695,
+            "infer_s_per_1000": 0.019757451170352876,
+            "ram_mb": 150.089728,
+            "size_mb": 0.330894,
+            "params_m": 0.07965,
+            "invalid_pct": 0.0,
+            "mae": 0.11397310346364975,
+            "rmse": 0.1683961232963654,
+            "r2": 0.7831169962882996,
+            "mad_mae": 2.494121052523888
+          },
+          "textprop": {
+            "train_s": 71.88057520001894,
+            "infer_s_per_1000": 0.0858932168448855,
+            "ram_mb": 153.735168,
+            "size_mb": 0.225893,
+            "params_m": 0.053905,
+            "invalid_pct": 0.0,
+            "mae": 0.14320498704910278,
+            "rmse": 0.20907790328275555,
+            "r2": 0.665668249130249,
+            "mad_mae": 1.985005708444377
+          }
+        }
+      },
+      "energy_above_hull": {
+        "n": 10000,
+        "n_train": 8000,
+        "n_test": 1000,
+        "models": {
+          "rf": {
+            "train_s": 1.8919378999853507,
+            "infer_s_per_1000": 0.02692639996530488,
+            "ram_mb": 43.352064,
+            "size_mb": 8.455273,
+            "invalid_pct": 0.0,
+            "mae": 0.13201313343446675,
+            "rmse": 0.3361800122550819,
+            "r2": 0.33422589526892543,
+            "mad_mae": 1.3403760240475713
+          },
+          "xgb": {
+            "train_s": 4.853135999990627,
+            "infer_s_per_1000": 0.008260800037533045,
+            "ram_mb": 70.979584,
+            "size_mb": 0.999724,
+            "invalid_pct": 0.0,
+            "mae": 0.1280672820569783,
+            "rmse": 0.32759384612459325,
+            "r2": 0.36779985410224403,
+            "mad_mae": 1.3816740394024027
+          },
+          "svr": {
+            "train_s": 6.790197999973316,
+            "infer_s_per_1000": 0.3163629000191577,
+            "ram_mb": 173.477888,
+            "size_mb": 2.046624,
+            "invalid_pct": 0.0,
+            "mae": 0.149690525491584,
+            "rmse": 0.37680031950357334,
+            "r2": 0.16361613389218688,
+            "mad_mae": 1.1820870982572675
+          },
+          "crabnet": {
+            "train_s": 37.62054159998661,
+            "infer_s_per_1000": 0.019278099993243814,
+            "ram_mb": 43.74528,
+            "size_mb": 0.33113,
+            "params_m": 0.07965,
+            "invalid_pct": 0.0,
+            "mae": 0.12282774597406387,
+            "rmse": 0.42012262203402756,
+            "r2": -0.039765119552612305,
+            "mad_mae": 1.4406129059671917
+          },
+          "textprop": {
+            "train_s": 102.1395354999695,
+            "infer_s_per_1000": 0.12251270003616811,
+            "ram_mb": 164.564992,
+            "size_mb": 0.226037,
+            "params_m": 0.053905,
+            "invalid_pct": 0.0,
+            "mae": 0.11947719007730484,
+            "rmse": 0.42492959827853416,
+            "r2": -0.06369495391845703,
+            "mad_mae": 1.481012701642939
+          }
+        }
+      },
       "is_metal": {
         "n": 10000,
         "n_train": 8000,
@@ -462,6 +616,8 @@
         "trial": false
       }
     ],
+    "shear_modulus": [],
+    "energy_above_hull": [],
     "is_metal": []
   },
   "paper_benchmarks": {

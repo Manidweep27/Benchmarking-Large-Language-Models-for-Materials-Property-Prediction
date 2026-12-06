@@ -3,13 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}{% endblock %} · MatBench Benchmark</title>
+<title>{% block title %}{% endblock %} · MatBench Lab Benchmark</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
 <header>
-  <strong>MatBench Multimodal Benchmark</strong>
-  <span>Resource-Efficient Benchmarking of LLMs, CrabNet &amp; Classical ML</span>
+  <div class="brand">
+    <strong>MatBench Multimodal Lab</strong>
+    <span>Resource-Efficient Benchmarking of LLMs, CrabNet &amp; Classical ML</span>
+  </div>
+  <span class="lab-pill">6 Property Targets · 5 Local Models · 80/10/10 Split</span>
   <nav>
     <a href="{{ url_for('predict') }}" {% if request.path == '/' %}class="on"{% endif %}>Predict &amp; Benchmark</a>
     <a href="{{ url_for('compare') }}" {% if request.path == '/compare' %}class="on"{% endif %}>Compare Models</a>

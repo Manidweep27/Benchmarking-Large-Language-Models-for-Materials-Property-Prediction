@@ -1,35 +1,31 @@
-"""Flask web application and REST API for MatBench Lite.
+"""Flask web application and REST API for MatBench Multimodal Lab.
 
 Integrates the unified MaterialsPropertyPredictor (CrabNet + Classical ML +
 LLM-Prop Compact) with multi-format input support (Composition formula,
 CIF crystal structure file, Composition batch file, Crystal Text Description)
-and both regression and binary classification (is_metal).
+across 6 property targets (5 regression + 1 binary classification).
 """
 from __future__ import annotations
 
+import csv
+import io
 import json
 from pathlib import Path
 
-from flask import Flask, jsonify, render_template, request, send_from_directory
+import pandas as pd
+from flask import Flask, Response, jsonify, render_template, request, send_from_directory
 
 from config import BENCHMARK_MODELS, MODEL_META, PAPER_BENCHMARKS, PROPERTIES, model_label
 from input_parsers import parse_cif, parse_composition_file
-from predictor_api import HAS_HF, MaterialsPropertyPredictor
+from predictor_api import HAS_HF, MaterialsPropertyPredictor, real_units
+from train import split
 
 ROOT = Path(__file__).parent
 SAMPLES_DIR = ROOT / "samples"
+_STOICH_COLORS = ("#1b3b63", "#0d7490", "#b45309", "#15803d", "#6d28d9", "#be123c")
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024  # 5 MB max upload
-
-
-@app.after_request
-def add_cors_headers(response):
-    if request.path.startswith("/api/") or request.path.startswith("/samples/"):
-        response.headers["Access-Control-Allow-Origin"] = "*"
-        response.headers["Access-Control-Allow-Headers"] = "Content-Type"
-        response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
-    return response
 
 PREDICTOR = MaterialsPropertyPredictor()
 
@@ -42,12 +38,80 @@ SAMPLE_FILES = [
 ]
 
 
+@app.after_request
+def add_cors_headers(response):
+    if request.path.startswith("/api/") or request.path.startswith("/samples/"):
+        response.headers["Access-Control-Allow-Origin"] = "*"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type"
+        response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+    return response
+
+
 def _read_uploaded_text(file_storage) -> str:
     raw = file_storage.read()
     try:
         return raw.decode("utf-8-sig")
     except UnicodeDecodeError:
         return raw.decode("latin-1")
+
+
+def _build_predict_graphs(result: dict) -> dict:
+    is_cls = result["task"] == "classification"
+    pred_items = [
+        (r["model"], float(r["value"]), "#1b3b63")
+        for r in result["rows"] if r["value"] is not None
+    ]
+    if result["ensemble_prediction"]["final_value"] is not None:
+        pred_items.append(("Unified Ensemble", float(result["ensemble_prediction"]["final_value"]), "#0d7490"))
+    if result.get("known") and result["known"].get("value") is not None:
+        pred_items.append(("DFT Reference", float(result["known"]["value"]), "#15803d"))
+
+    max_abs = max((abs(v) for _, v, _ in pred_items), default=1.0) or 1.0
+    pred_bars = [
+        {"label": lbl, "value": val, "pct": min(100.0, 100.0 * abs(val) / max_abs), "color": col}
+        for lbl, val, col in pred_items
+    ]
+
+    stoich_segments = [
+        {
+            "element": item["element"],
+            "pct": item["fraction"] * 100.0,
+            "color": _STOICH_COLORS[idx % len(_STOICH_COLORS)],
+        }
+        for idx, item in enumerate(result["composition_breakdown"])
+    ]
+
+    metric_key = "roc_auc" if is_cls else "r2"
+    quality_metric = "ROC AUC" if is_cls else "R² Score"
+    quality_raw = []
+    for r in result["rows"]:
+        st = r.get("stats") or {}
+        if st.get(metric_key) is not None:
+            quality_raw.append((r["model"], float(st[metric_key])))
+    q_top = max((max(0.0, v) for _, v in quality_raw), default=1.0) or 1.0
+    quality_bars = [
+        {"label": lbl, "score": v, "pct": min(100.0, 100.0 * max(0.0, v) / q_top)}
+        for lbl, v in quality_raw
+    ]
+    return {
+        "pred_bars": pred_bars,
+        "stoich_segments": stoich_segments,
+        "quality_bars": quality_bars,
+        "quality_metric": quality_metric,
+    }
+
+
+def _build_batch_bars(batch_result: dict) -> list[dict]:
+    items = batch_result.get("items") or []
+    vals = [
+        (f"{it.get('material_id') or it['formula']} ({it['formula']})", float(it["ensemble_prediction"]["final_value"]))
+        for it in items if it.get("ensemble_prediction", {}).get("final_value") is not None
+    ]
+    top = max((abs(v) for _, v in vals), default=1.0) or 1.0
+    return [
+        {"label": lbl, "value": v, "pct": min(100.0, 100.0 * abs(v) / top)}
+        for lbl, v in vals[:30]
+    ]
 
 
 @app.route("/", methods=["GET", "POST"])
@@ -137,7 +201,10 @@ def predict():
             error = f"Could not process input: {e}"
 
     api_json = None
+    graphs = None
+    batch_bars = None
     if result:
+        graphs = _build_predict_graphs(result)
         api_json = json.dumps({
             "status": result["status"],
             "property": result["property"],
@@ -148,6 +215,8 @@ def predict():
             "predictions": result["predictions"],
             "ensemble_prediction": result["ensemble_prediction"],
         }, indent=2)
+    elif batch_result:
+        batch_bars = _build_batch_bars(batch_result)
 
     return render_template(
         "predict.html",
@@ -160,6 +229,8 @@ def predict():
         input_mode=input_mode,
         result=result,
         batch_result=batch_result,
+        graphs=graphs,
+        batch_bars=batch_bars,
         api_json=api_json,
         error=error,
         samples=SAMPLE_FILES,
@@ -229,6 +300,128 @@ def api_predict():
 def download_sample(filename: str):
     """Serve sample CIF and composition files for downloading or UI prefill."""
     return send_from_directory(SAMPLES_DIR, filename, as_attachment=request.args.get("download") == "1")
+
+
+@app.get("/download/dataset/<prop>")
+def download_dataset(prop: str):
+    """Download train/val/test/all split CSV (supports ?split=train&limit=1000)."""
+    if prop not in PROPERTIES:
+        return jsonify(error="Unknown property"), 404
+    split_name = request.args.get("split", "train").lower()
+    limit = request.args.get("limit", type=int)
+
+    df = pd.read_csv(ROOT / "data" / f"{prop}.csv")
+    tr, va, te = split(len(df))
+    split_map = {"train": tr, "val": va, "test": te}
+    if split_name in split_map:
+        indices = split_map[split_name]
+        labels = [split_name] * len(indices)
+    else:
+        split_name = "all"
+        tag = {}
+        for i in tr:
+            tag[int(i)] = "train"
+        for i in va:
+            tag[int(i)] = "val"
+        for i in te:
+            tag[int(i)] = "test"
+        indices = list(range(len(df)))
+        labels = [tag[i] for i in indices]
+
+    if limit and limit > 0:
+        indices = indices[:limit]
+        labels = labels[:limit]
+
+    info = PROPERTIES[prop]
+    is_cls = info["task"] == "classification"
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["sample_index", "formula", "target_raw", "target_display", "unit", "split"])
+    for idx_i, lbl in zip(indices, labels):
+        raw_t = float(df.iloc[idx_i]["target"])
+        disp_t = raw_t if is_cls else real_units(prop, raw_t)
+        writer.writerow([int(idx_i), df.iloc[idx_i]["formula"], raw_t, round(disp_t, 6), info["unit"], lbl])
+
+    fname = f"{prop}_{split_name}_{len(indices)}.csv"
+    return Response(
+        buf.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": f"attachment; filename={fname}"},
+    )
+
+
+@app.get("/download/results/<prop>")
+def download_results(prop: str):
+    """Download benchmark evaluation metrics for all local & LLM models as CSV or JSON."""
+    if prop not in PROPERTIES:
+        return jsonify(error="Unknown property"), 404
+    fmt = request.args.get("format", "csv").lower()
+    results = json.loads((ROOT / "models" / "results.json").read_text())
+    entry = results["properties"][prop]
+    llm = [json.loads(f.read_text()) for f in sorted((ROOT / "llm_results").glob(f"{prop}_*.json"))]
+
+    if fmt == "json":
+        payload = {
+            "property": prop,
+            "property_info": PROPERTIES[prop],
+            "machine": results["machine"],
+            "benchmark": entry,
+            "llm_evaluations": llm,
+        }
+        return Response(
+            json.dumps(payload, indent=2),
+            mimetype="application/json",
+            headers={"Content-Disposition": f"attachment; filename={prop}_benchmark_results.json"},
+        )
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow([
+        "property", "model", "family", "method_or_input", "mae", "rmse", "r2", "mad_mae",
+        "roc_auc", "accuracy", "train_s", "infer_s_per_1000", "ram_mb", "vram_mb",
+        "size_mb", "params_m", "hardware",
+    ])
+    for key, m in entry["models"].items():
+        writer.writerow([
+            prop, model_label(prop, key), MODEL_META.get(key, {}).get("family", ""),
+            MODEL_META.get(key, {}).get("input", ""),
+            m.get("mae", ""), m.get("rmse", ""), m.get("r2", ""), m.get("mad_mae", ""),
+            m.get("roc_auc", ""), m.get("accuracy", ""),
+            m.get("train_s", ""), m.get("infer_s_per_1000", ""), m.get("ram_mb", ""), "",
+            m.get("size_mb", ""), m.get("params_m", ""), results["machine"],
+        ])
+    for r in llm:
+        writer.writerow([
+            prop, r.get("model", ""), "LLM4Mat GPU Eval", r.get("method", ""),
+            r.get("mae", ""), r.get("rmse", ""), r.get("r2", ""), r.get("mad_mae", ""),
+            r.get("roc_auc", ""), r.get("accuracy", ""),
+            r.get("train_s", ""), r.get("infer_s_per_1000", ""), "", r.get("vram_mb", ""),
+            r.get("size_mb", ""), r.get("params_m", ""), r.get("hardware", ""),
+        ])
+
+    return Response(
+        buf.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": f"attachment; filename={prop}_benchmark_results.csv"},
+    )
+
+
+@app.get("/download/predictions/<prop>")
+def download_predictions(prop: str):
+    """Download per-sample test split predictions vs actual DFT targets as CSV."""
+    if prop not in PROPERTIES:
+        return jsonify(error="Unknown property"), 404
+    rows = PREDICTOR.test_predictions_table(prop)
+    buf = io.StringIO()
+    if rows:
+        writer = csv.DictWriter(buf, fieldnames=list(rows[0].keys()))
+        writer.writeheader()
+        writer.writerows(rows)
+    return Response(
+        buf.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": f"attachment; filename={prop}_test_predictions.csv"},
+    )
 
 
 @app.route("/compare")

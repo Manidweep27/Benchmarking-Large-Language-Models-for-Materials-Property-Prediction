@@ -222,6 +222,26 @@ function renderSingle(res) {
       <td>${isCls ? fmt(r.accuracy) : fmt(r.mad_mae, 2)}</td>
       <td class="note">${r.note || '-'}</td>
     </tr>`).join('');
+
+  const predBars = Object.values(res.predictions)
+    .filter(r => r.value !== null && r.value !== undefined)
+    .map(r => [r.model, Number(r.value), '#1b3b63']);
+  if (res.ensemble_prediction.final_value !== null) predBars.push(['Unified Ensemble', Number(res.ensemble_prediction.final_value), '#0d7490']);
+  if (res.known) predBars.push(['DFT Reference', Number(res.known.value), '#15803d']);
+  const maxAbs = Math.max(...predBars.map(x => Math.abs(x[1])), 1e-6);
+  const predBarsHtml = predBars.map(([lbl, v, col]) => `
+    <div class="row"><span>${lbl}</span><div><i style="width:${Math.min(100, 100 * Math.abs(v) / maxAbs).toFixed(1)}%;background:${col};"></i></div><b>${fmt(v)}</b></div>`).join('');
+
+  const colors = ['#1b3b63', '#0d7490', '#b45309', '#15803d', '#6d28d9', '#be123c'];
+  const stoichHtml = (res.composition_breakdown || []).map((c, idx) =>
+    `<div class="stoich-seg" style="width:${(c.fraction * 100).toFixed(1)}%;background:${colors[idx % colors.length]};">${c.element} ${(c.fraction * 100).toFixed(0)}%</div>`
+  ).join('');
+  const metricKey = isCls ? 'roc_auc' : 'r2';
+  const qRaw = Object.values(res.predictions).filter(r => r[metricKey] !== null && r[metricKey] !== undefined);
+  const qTop = Math.max(...qRaw.map(r => Math.max(0, r[metricKey])), 1e-6);
+  const qBarsHtml = qRaw.map(r => `
+    <div class="row"><span>${r.model}</span><div><i style="width:${Math.min(100, 100 * Math.max(0, r[metricKey]) / qTop).toFixed(1)}%;background:#0d7490;"></i></div><b>${fmt(r[metricKey])}</b></div>`).join('');
+
   document.getElementById('predict-output').innerHTML = `
     <div class="banner">
       <div>
@@ -235,7 +255,11 @@ function renderSingle(res) {
     <div class="scroll"><table>
       <thead><tr><th>Model</th><th>Prediction (${res.unit})</th><th>${isCls ? 'ROC AUC' : 'R²'}</th><th>${isCls ? 'Accuracy' : 'MAD:MAE'}</th><th>Details / Raw LLM reply</th></tr></thead>
       <tbody>${rowsHtml}</tbody>
-    </table></div>`;
+    </table></div>
+    <div class="charts">
+      <div class="card card-blue"><h3>Prediction Graph (${res.property_name} · ${res.unit})</h3>${predBarsHtml}</div>
+      <div class="card card-teal"><h3>Stoichiometry &amp; Test Reliability</h3><div class="stoich-bar">${stoichHtml}</div>${qBarsHtml}</div>
+    </div>`;
 }
 
 function renderBatch(res) {
@@ -247,13 +271,39 @@ function renderBatch(res) {
       <td>${fmt(it.predictions.textprop?.value)}</td>
       <td><b>${fmt(it.ensemble_prediction.final_value)}</b></td>
     </tr>`).join('');
+  const vals = res.items.map(it => [`${it.material_id} (${it.formula})`, Number(it.ensemble_prediction.final_value)]);
+  const top = Math.max(...vals.map(v => Math.abs(v[1])), 1e-6);
+  const barsHtml = vals.map(([lbl, v]) => `
+    <div class="row"><span><b>${lbl}</b></span><div><i style="width:${Math.min(100, 100 * Math.abs(v) / top).toFixed(1)}%;background:#0d7490;"></i></div><b>${fmt(v)}</b></div>`).join('');
   document.getElementById('predict-output').innerHTML = `
     <div class="banner"><div><div class="sub">Batch Composition File Benchmark</div><div class="big-val">${res.count} Materials Evaluated (${res.property_name})</div></div></div>
     <div class="scroll"><table>
       <thead><tr><th>ID</th><th>Formula</th><th>RF</th><th>XGB</th><th>${res.task === 'classification' ? 'SVC' : 'SVR'}</th><th>CrabNet</th><th>LLM-Prop</th><th>Ensemble (${res.unit})</th></tr></thead>
       <tbody>${rowsHtml}</tbody>
-    </table></div>`;
+    </table></div>
+    <div class="card card-blue" style="margin-top:16px;"><h3>Batch Ensemble Predictions Graph (${res.property_name} · ${res.unit})</h3>${barsHtml}</div>`;
 }
+
+window.downloadCompareCsv = () => {
+  const entry = DATA.results.properties[compareProp];
+  const labels = DATA.model_labels[compareProp];
+  const lines = ['property,model,mae,rmse,r2,mad_mae,roc_auc,accuracy,train_s,infer_s_per_1000,ram_mb,size_mb'];
+  for (const [k, m] of Object.entries(entry.models)) {
+    lines.push([compareProp, `"${labels[k] || k}"`, m.mae ?? '', m.rmse ?? '', m.r2 ?? '', m.mad_mae ?? '', m.roc_auc ?? '', m.accuracy ?? '', m.train_s ?? '', m.infer_s_per_1000 ?? '', m.ram_mb ?? '', m.size_mb ?? ''].join(','));
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
+  a.download = `${compareProp}_benchmark_results.csv`;
+  a.click();
+};
+
+window.downloadCompareJson = () => {
+  const payload = { property: compareProp, benchmark: DATA.results.properties[compareProp], llm_evaluations: DATA.llm_results[compareProp] || [] };
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
+  a.download = `${compareProp}_benchmark_results.json`;
+  a.click();
+};
 
 function renderCompare(prop) {
   compareProp = prop;
@@ -263,6 +313,8 @@ function renderCompare(prop) {
   const labels = DATA.model_labels[prop];
 
   document.querySelectorAll('#compare-tabs a').forEach(a => a.classList.toggle('on', a.dataset.prop === prop));
+  const dlLink = document.getElementById('dl-train-1000');
+  if (dlLink) dlLink.href = `https://raw.githubusercontent.com/Manidweep27/Benchmarking-Large-Language-Models-for-Materials-Property-Prediction/main/matbench-webapp-final/data/${prop}.csv`;
   document.getElementById('compare-summary').textContent = `${entry.n} compositions: ${entry.n_train} training (80%), ${entry.n_test} testing (10%). Measured on: ${DATA.results.machine}.`;
 
   const tbl = document.getElementById('compare-local-table');

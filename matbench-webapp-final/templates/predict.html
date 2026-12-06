@@ -5,7 +5,7 @@
 
 <div class="pipeline-strip">
   <span class="step-pill active"><b>1</b> Input (Composition / CIF / Text)</span>
-  <span class="step-pill active"><b>2</b> Dataset (80/10/10 Split)</span>
+  <span class="step-pill active"><b>2</b> Dataset (6 Tasks · 80/10/10 Split)</span>
   <span class="step-pill active"><b>3</b> Feature &amp; Representation Prep</span>
   <span class="step-pill active"><b>4</b> CrabNet · LLM-Prop · ML Baselines</span>
   <span class="step-pill active"><b>5</b> Regression &amp; Classification Output</span>
@@ -27,7 +27,7 @@
     <label>Chemical formula (Composition)
       <input name="formula" id="formula-input" value="{{ formula }}" placeholder="e.g. GaAs, Fe2O3, LiFePO4, SiO2" maxlength="100">
     </label>
-    <label>Target Property
+    <label>Target Property (6 Tasks)
       <select name="property" class="prop-select">
         {% for key, p in properties.items() %}
           <option value="{{ key }}" {% if key == prop %}selected{% endif %}>{{ p.name }} ({{ p.unit }})</option>
@@ -43,7 +43,7 @@
     <label>Upload CIF file (.cif)
       <input type="file" name="cif_file" id="cif-file-input" accept=".cif">
     </label>
-    <label>Target Property
+    <label>Target Property (6 Tasks)
       <select class="prop-select-mirror">
         {% for key, p in properties.items() %}
           <option value="{{ key }}" {% if key == prop %}selected{% endif %}>{{ p.name }} ({{ p.unit }})</option>
@@ -60,7 +60,7 @@
     <label>Upload Composition File (.csv, .tsv, .txt, .json)
       <input type="file" name="composition_file" id="comp-file-input" accept=".csv,.tsv,.txt,.json,.comp">
     </label>
-    <label>Target Property
+    <label>Target Property (6 Tasks)
       <select class="prop-select-mirror">
         {% for key, p in properties.items() %}
           <option value="{{ key }}" {% if key == prop %}selected{% endif %}>{{ p.name }} ({{ p.unit }})</option>
@@ -227,6 +227,39 @@
   </table>
 </div>
 
+{% if graphs %}
+<div class="charts">
+  <div class="card card-blue">
+    <h3>Prediction Graph ({{ result.property_name }} · {{ result.unit }})</h3>
+    {% for bar in graphs.pred_bars %}
+    <div class="row">
+      <span>{{ bar.label }}</span>
+      <div><i style="width:{{ "%.1f"|format(bar.pct) }}%; background:{{ bar.color }};"></i></div>
+      <b>{{ "%.3f"|format(bar.value) }}</b>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="card card-teal">
+    <h3>Stoichiometry &amp; Test Reliability</h3>
+    <div class="stoich-bar" title="Atomic fractions">
+      {% for seg in graphs.stoich_segments %}
+      <div class="stoich-seg" style="width:{{ "%.1f"|format(seg.pct) }}%; background:{{ seg.color }};">{{ seg.element }} {{ "%.0f"|format(seg.pct) }}%</div>
+      {% endfor %}
+    </div>
+    <p class="note" style="margin:0 0 10px;">Atomic composition breakdown by element count.</p>
+    {% for m in graphs.quality_bars %}
+    <div class="row">
+      <span>{{ m.label }}</span>
+      <div><i style="width:{{ "%.1f"|format(m.pct) }}%; background:#0d7490;"></i></div>
+      <b>{{ "%.3f"|format(m.score) }}</b>
+    </div>
+    {% endfor %}
+    <p class="note" style="margin:6px 0 0;">Test {{ graphs.quality_metric }} across benchmarked models on 1,000 held-out samples.</p>
+  </div>
+</div>
+{% endif %}
+
 {% if result.known %}
 <p class="note">Dataset reference (DFT): <b>{% if result.known.label %}{{ result.known.label }}{% else %}{{ "%.3f"|format(result.known.value) }} {{ result.unit }}{% endif %}</b> (from the <b>{{ result.known.split }}</b> split).
   {% if result.known.split == 'training' %}Models saw this composition during training.{% endif %}
@@ -300,6 +333,19 @@
     </tbody>
   </table>
 </div>
+
+{% if batch_bars %}
+<div class="card card-blue" style="margin-top:16px;">
+  <h3>Batch Ensemble Predictions Graph ({{ batch_result.property_name }} · {{ batch_result.unit }})</h3>
+  {% for b in batch_bars %}
+  <div class="row">
+    <span><b>{{ b.label }}</b></span>
+    <div><i style="width:{{ "%.1f"|format(b.pct) }}%; background:#0d7490;"></i></div>
+    <b>{{ "%.3f"|format(b.value) }}</b>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
 {% endif %}
 
 <script>

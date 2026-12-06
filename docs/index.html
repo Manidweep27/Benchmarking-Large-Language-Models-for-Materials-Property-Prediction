@@ -8,8 +8,11 @@
 </head>
 <body>
 <header>
-  <strong>MatBench Multimodal Benchmark</strong>
-  <span>Resource-Efficient Benchmarking of LLMs, CrabNet &amp; Classical ML</span>
+    <div class="brand">
+      <strong>MatBench Multimodal Lab</strong>
+      <span>Resource-Efficient Benchmarking of LLMs, CrabNet &amp; Classical ML</span>
+    </div>
+    <span class="lab-pill">6 Property Targets · 5 Local Models · 80/10/10 Split</span>
   <nav>
     <a href="#predict" class="nav-link on" data-tab="predict">Predict &amp; Benchmark</a>
     <a href="#compare" class="nav-link" data-tab="compare">Compare Models</a>
@@ -104,7 +107,16 @@
   <section id="tab-compare" class="hidden">
     <h1>Stage 7 &amp; 8 · Accuracy vs. Resource Efficiency</h1>
     <p class="tabs" id="compare-tabs"></p>
-    <p id="compare-summary"></p>
+    <div class="card card-teal">
+      <p id="compare-summary" style="margin:0 0 10px;"></p>
+      <div class="download-bar">
+        <span>Download Dataset Splits (from GitHub):</span>
+        <a class="btn-secondary btn-teal" id="dl-train-1000" target="_blank">Train CSV (GitHub)</a>
+        <span>Download Results:</span>
+        <button type="button" class="btn-secondary btn-teal" onclick="downloadCompareCsv()">Benchmark Metrics (CSV)</button>
+        <button type="button" class="btn-secondary" onclick="downloadCompareJson()">Benchmark Metrics (JSON)</button>
+      </div>
+    </div>
     <div class="scroll"><table id="compare-local-table"></table></div>
     <div class="charts" id="compare-charts"></div>
     <h2>LLM4Mat-Bench GPU Runs (Our Evaluations)</h2>
@@ -120,7 +132,7 @@
     <p><b>Resource-Efficient Benchmarking of LLMs for Materials Property Prediction.</b> Static web interface hosted on GitHub Pages, paired with the Python/PyTorch REST API container in <code>matbench-webapp-final/</code>.</p>
     <div class="arch-grid">
       <div class="arch-stage"><h4>1. Multi-Format Input</h4><ul><li>Composition formula or CSV/TXT/JSON batch file</li><li>CIF crystal structure file (<code>.cif</code>)</li><li>Crystal text description auto-generated from CIF</li></ul></div>
-      <div class="arch-stage"><h4>2. Dataset &amp; Split</h4><ul><li>Materials Project subset (10,000 compositions per task)</li><li>Band gap, Formation energy, Bulk modulus, Metal vs. Non-metal</li><li>Fixed 80% Train / 10% Validation / 10% Test split</li></ul></div>
+      <div class="arch-stage"><h4>2. Dataset &amp; Split</h4><ul><li>Materials Project subset (10,000 compositions per task)</li><li>Band gap, Formation energy, Bulk modulus, Shear modulus, Stability (E_hull), Metal vs. Non-metal</li><li>Fixed 80% Train / 10% Validation / 10% Test split</li></ul></div>
       <div class="arch-stage"><h4>3–4. Preprocessing &amp; Features</h4><ul><li>113-dim Magpie elemental descriptors</li><li>CrabNet element + stoichiometry attention tokens</li><li>Crystal text prompts &amp; canonical formula normalization</li></ul></div>
       <div class="arch-stage"><h4>5–8. Models &amp; Benchmarking</h4><ul><li>Random Forest, XGBoost, SVR / SVC</li><li>CrabNet Self-Attention &amp; LLM-Prop Compact Text</li><li>MAD:MAE, R², ROC AUC, train/infer latency, RAM, model size</li></ul></div>
     </div>

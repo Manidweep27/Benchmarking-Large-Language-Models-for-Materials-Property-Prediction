@@ -42,7 +42,7 @@ def sanitize_prediction(prop: str, value: float) -> float:
     if PROPERTIES[prop]["task"] == "classification":
         return min(max(float(value), 0.0), 1.0)
     val = real_units(prop, float(value))
-    return max(val, 0.0) if prop == "band_gap" else val
+    return max(val, 0.0) if prop in ("band_gap", "energy_above_hull") else val
 
 
 def class_note(prop: str, value: float | None) -> str:
@@ -396,3 +396,69 @@ class MaterialsPropertyPredictor:
             "batch_mae": round(float(np.mean(abs_errors)), 4) if abs_errors else None,
             "items": results,
         }
+
+    def test_predictions_table(self, prop: str) -> list[dict]:
+        """Compute batch test-split predictions vs actual targets for CSV download."""
+        prop = prop if prop in PROPERTIES else "band_gap"
+        info = PROPERTIES[prop]
+        is_cls = info["task"] == "classification"
+        X, y, formulas = load_split_data(prop)
+        _, _, test_idx = split(len(y))
+        test_formulas = formulas[test_idx]
+        y_test = y[test_idx]
+
+        # Vectorized predictions for classical ML
+        cols = {}
+        for key in MODELS:
+            m = self.classical[prop, key]
+            raw = m.predict_proba(X[test_idx])[:, 1] if is_cls else m.predict(X[test_idx])
+            cols[key] = [sanitize_prediction(prop, v) for v in raw]
+
+        # Vectorized CrabNet & TextProp predictions
+        if (ROOT / "models" / f"{prop}_crabnet.pt").exists():
+            from crabnet_model import _predict_batches, encode_compositions, load_crabnet
+            cm, cmean, cstd, ctask = load_crabnet(prop)
+            e_ids, e_feats, fracs = encode_compositions(test_formulas)
+            cols["crabnet"] = [
+                sanitize_prediction(prop, v)
+                for v in _predict_batches(cm, e_ids, e_feats, fracs, cmean, cstd, task=ctask)
+            ]
+
+        if (ROOT / "models" / f"{prop}_textprop.pt").exists():
+            from text_prop_model import _predict_batches as _tp_pred, format_material_prompt, load_textprop, tokenize_texts
+            tm, tmean, tstd, ttask = load_textprop(prop)
+            prompts = [format_material_prompt(canonical_formula(str(f))) for f in test_formulas]
+            tids, tmask = tokenize_texts(prompts)
+            cols["textprop"] = [
+                sanitize_prediction(prop, v)
+                for v in _tp_pred(tm, tids, tmask, tmean, tstd, task=ttask)
+            ]
+
+        prop_stats = self.results["properties"][prop]["models"]
+        weights = {}
+        for k in cols:
+            st = prop_stats.get(k) or {}
+            if is_cls and st.get("roc_auc", 0) > 0.5:
+                weights[k] = float(st["roc_auc"] - 0.5) ** 2
+            elif not is_cls and st.get("mae", 0) > 0:
+                weights[k] = (max(float(st.get("r2", 0.1)), 0.05) / float(st["mae"])) ** 2
+            else:
+                weights[k] = 1.0
+        w_sum = sum(weights.values()) or 1.0
+
+        rows = []
+        for idx_pos, (orig_i, formula, target_raw) in enumerate(zip(test_idx, test_formulas, y_test)):
+            actual = float(target_raw) if is_cls else real_units(prop, float(target_raw))
+            ens = sum(cols[k][idx_pos] * weights[k] for k in cols) / w_sum
+            row = {
+                "sample_index": int(orig_i),
+                "formula": str(formula),
+                "actual_target": round(actual, 4),
+                "unit": info["unit"],
+                "ensemble_pred": round(ens, 4),
+            }
+            for k in ("rf", "xgb", "svr", "crabnet", "textprop"):
+                if k in cols:
+                    row[f"{k}_pred"] = round(cols[k][idx_pos], 4)
+            rows.append(row)
+        return rows

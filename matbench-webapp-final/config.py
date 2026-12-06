@@ -2,6 +2,8 @@ PROPERTIES = {
     "band_gap": {"name": "Band gap", "unit": "eV", "log10": False, "task": "regression"},
     "formation_energy": {"name": "Formation energy", "unit": "eV/atom", "log10": False, "task": "regression"},
     "bulk_modulus": {"name": "Bulk modulus", "unit": "GPa", "log10": True, "task": "regression"},
+    "shear_modulus": {"name": "Shear modulus", "unit": "GPa", "log10": True, "task": "regression"},
+    "energy_above_hull": {"name": "Stability (E_hull)", "unit": "eV/atom", "log10": False, "task": "regression"},
     "is_metal": {"name": "Metal vs. Non-metal", "unit": "P(metal)", "log10": False, "task": "classification"},
 }
 MODELS = {"rf": "Random Forest", "xgb": "XGBoost", "svr": "SVR"}

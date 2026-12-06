@@ -223,7 +223,7 @@ def train_property(prop: str, epochs: int = 10, batch_size: int = 256, lr: float
     return out
 
 
-@lru_cache(maxsize=4)
+@lru_cache(maxsize=8)
 def load_textprop(prop: str) -> tuple[TextPropRegressor, float, float, str]:
     ckpt = torch.load(ROOT / "models" / f"{prop}_textprop.pt", map_location="cpu", weights_only=True)
     model = TextPropRegressor()
