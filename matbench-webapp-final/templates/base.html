@@ -13,8 +13,7 @@
   <nav>
     <a href="{{ url_for('predict') }}" {% if request.path == '/' %}class="on"{% endif %}>Predict &amp; Benchmark</a>
     <a href="{{ url_for('compare') }}" {% if request.path == '/compare' %}class="on"{% endif %}>Compare Models</a>
-    <a href="{{ url_for('history_page') }}" {% if request.path == '/history' %}class="on"{% endif %}>Test Log</a>
-    <a href="{{ url_for('about') }}" {% if request.path == '/about' %}class="on"{% endif %}>Architecture &amp; Demo</a>
+    <a href="{{ url_for('about') }}" {% if request.path == '/about' %}class="on"{% endif %}>Architecture &amp; About</a>
   </nav>
 </header>
 <main>{% block content %}{% endblock %}</main>

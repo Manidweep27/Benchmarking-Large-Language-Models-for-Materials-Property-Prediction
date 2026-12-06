@@ -10,10 +10,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from flask import Flask, jsonify, redirect, render_template, request, send_from_directory, url_for
+from flask import Flask, jsonify, render_template, request, send_from_directory
 
 from config import BENCHMARK_MODELS, MODEL_META, PAPER_BENCHMARKS, PROPERTIES, model_label
-from history_store import clear_history, list_history, log_prediction
 from input_parsers import parse_cif, parse_composition_file
 from predictor_api import HAS_HF, MaterialsPropertyPredictor
 
@@ -138,22 +137,7 @@ def predict():
             error = f"Could not process input: {e}"
 
     api_json = None
-    pred_chart = []
     if result:
-        log_prediction(result)
-        chart_items = [
-            (r["model"], float(r["value"]), "model")
-            for r in result["rows"] if r["value"] is not None
-        ]
-        if result["ensemble_prediction"]["final_value"] is not None:
-            chart_items.append(("Unified Ensemble", float(result["ensemble_prediction"]["final_value"]), "ensemble"))
-        if result.get("known") and result["known"].get("value") is not None:
-            chart_items.append(("DFT Reference", float(result["known"]["value"]), "dft"))
-        max_abs = max((abs(v) for _, v, _ in chart_items), default=1.0) or 1.0
-        pred_chart = [
-            {"label": lbl, "value": val, "pct": min(100.0, 100.0 * abs(val) / max_abs), "kind": kind}
-            for lbl, val, kind in chart_items
-        ]
         api_json = json.dumps({
             "status": result["status"],
             "property": result["property"],
@@ -176,7 +160,6 @@ def predict():
         input_mode=input_mode,
         result=result,
         batch_result=batch_result,
-        pred_chart=pred_chart,
         api_json=api_json,
         error=error,
         samples=SAMPLE_FILES,
@@ -218,8 +201,6 @@ def api_predict():
             )
             if res.get("status") == "failed":
                 return jsonify(res), 400
-            res["source_mode"] = "REST API (/api/predict)"
-            log_prediction(res)
             return jsonify({k: v for k, v in res.items() if k != "rows"})
 
         prop = request.form.get("property", "band_gap")
@@ -239,8 +220,6 @@ def api_predict():
         )
         if res.get("status") == "failed":
             return jsonify(res), 400
-        res["source_mode"] = "REST API (/api/predict)"
-        log_prediction(res)
         return jsonify({k: v for k, v in res.items() if k != "rows"})
     except ValueError as e:
         return jsonify(status="failed", error=str(e)), 400
@@ -305,17 +284,6 @@ def compare():
         paper_rows=PAPER_BENCHMARKS.get(prop, []),
         machine=results["machine"],
     )
-
-
-@app.route("/history")
-def history_page():
-    return render_template("history.html", items=list_history(50))
-
-
-@app.post("/history/clear")
-def clear_history_route():
-    clear_history()
-    return redirect(url_for("history_page"))
 
 
 @app.route("/about")

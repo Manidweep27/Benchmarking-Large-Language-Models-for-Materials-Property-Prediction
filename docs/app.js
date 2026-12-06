@@ -222,18 +222,6 @@ function renderSingle(res) {
       <td>${isCls ? fmt(r.accuracy) : fmt(r.mad_mae, 2)}</td>
       <td class="note">${r.note || '-'}</td>
     </tr>`).join('');
-  const chartItems = Object.values(res.predictions)
-    .filter(r => r.value !== null && r.value !== undefined)
-    .map(r => [r.model, Number(r.value), '#1f3a5f']);
-  if (res.ensemble_prediction.final_value !== null) {
-    chartItems.push(['Unified Ensemble', Number(res.ensemble_prediction.final_value), '#1f7a8c']);
-  }
-  if (res.known) {
-    chartItems.push(['DFT Reference', Number(res.known.value), '#1b7a43']);
-  }
-  const maxAbs = Math.max(...chartItems.map(x => Math.abs(x[1])), 1e-6);
-  const barsHtml = chartItems.map(([lbl, v, col]) => `
-    <div class="row"><span><b>${lbl}</b></span><div><i style="width:${Math.min(100, 100 * Math.abs(v) / maxAbs).toFixed(1)}%;background:${col};"></i></div><b>${fmt(v)}</b></div>`).join('');
   document.getElementById('predict-output').innerHTML = `
     <div class="banner">
       <div>
@@ -241,14 +229,13 @@ function renderSingle(res) {
         <div class="big-val">${res.formula} → ${fmt(res.ensemble_prediction.final_value)} ${res.unit} ${res.ensemble_prediction.label ? '· ' + res.ensemble_prediction.label : ''}</div>
         <div class="sub">${res.ensemble_prediction.method} (±${fmt(res.ensemble_prediction.spread_std)})</div>
       </div>
-      ${res.known ? `<div style="text-align:right;"><div class="sub">DFT Reference</div><div class="big-val" style="font-size:22px;">${res.known.label || fmt(res.known.value) + ' ' + res.unit}</div><div class="sub">Split: <b>${res.known.split}</b></div></div>` : ''}
+      ${res.known ? `<div style="text-align:right;"><div class="sub">DFT Reference</div><div class="big-val" style="font-size:22px;">${res.known.label || fmt(res.known.value) + ' ' + res.unit}</div><div class="sub">Split: <b>${res.known.split}</b>${res.known.ensemble_abs_error !== null && res.known.ensemble_abs_error !== undefined ? ` · |Δ| = <b>${fmt(res.known.ensemble_abs_error)} ${res.unit}</b>` : ''}</div></div>` : ''}
     </div>
     ${res.generated_description_from_cif ? `<div class="card card-teal"><b>Crystal Text Generated from CIF:</b> ${res.generated_description_from_cif}</div>` : ''}
     <div class="scroll"><table>
-      <thead><tr><th>Model</th><th>Prediction (${res.unit})</th><th>${isCls ? 'ROC AUC' : 'R²'}</th><th>${isCls ? 'Accuracy' : 'MAD:MAE'}</th><th>Details</th></tr></thead>
+      <thead><tr><th>Model</th><th>Prediction (${res.unit})</th><th>${isCls ? 'ROC AUC' : 'R²'}</th><th>${isCls ? 'Accuracy' : 'MAD:MAE'}</th><th>Details / Raw LLM reply</th></tr></thead>
       <tbody>${rowsHtml}</tbody>
-    </table></div>
-    <div class="card card-blue" style="margin-top:16px;"><h3>Visual Model Comparison (${res.property_name} · ${res.unit})</h3>${barsHtml}</div>`;
+    </table></div>`;
 }
 
 function renderBatch(res) {

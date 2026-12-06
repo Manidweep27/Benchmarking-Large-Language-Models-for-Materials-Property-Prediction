@@ -17,7 +17,7 @@ import numpy as np
 
 from config import BENCHMARK_MODELS, MODEL_META, MODELS, PROPERTIES, model_label
 from crabnet_model import predict_crabnet
-from features import canonical_formula, featurize, parse_formula
+from features import ELEMENTS, canonical_formula, featurize, parse_formula
 from input_parsers import normalize_formula, parse_cif
 from llm_run import build_prompt_text
 from text_prop_model import format_material_prompt, predict_textprop
@@ -201,9 +201,12 @@ class MaterialsPropertyPredictor:
             {"element": el, "count": round(amt, 4), "fraction": round(amt / total_atoms, 4)}
             for el, amt in sorted(comp_dict.items(), key=lambda kv: -kv[1])
         ]
+        molar_mass = sum(
+            float(ELEMENTS.loc[el, "AtomicWeight"]) * amt
+            for el, amt in comp_dict.items() if el in ELEMENTS.index
+        )
 
         prop_stats = self.results["properties"][prop]["models"]
-        default_note = "binary classifier (composition)" if is_cls else "numeric model (composition)"
         rows = []
 
         # 1. Classical ML Baselines (Random Forest, XGBoost, SVR/SVC)
@@ -212,6 +215,7 @@ class MaterialsPropertyPredictor:
             model = self.classical[prop, key]
             raw_val = float(model.predict_proba(x)[0][1] if is_cls else model.predict(x)[0])
             val = sanitize_prediction(prop, raw_val)
+            detail = f"{class_note(prop, val)} · 113 Magpie features" if is_cls else "113 Magpie features (composition)"
             rows.append({
                 "key": key,
                 "model": model_label(prop, key),
@@ -219,13 +223,14 @@ class MaterialsPropertyPredictor:
                 "input_used": MODEL_META[key]["input"],
                 "value": val,
                 "stats": prop_stats.get(key),
-                "note": class_note(prop, val) or default_note,
+                "note": detail,
                 "raw_reply": "",
             })
 
         # 2. CrabNet Composition Self-Attention
         if (ROOT / "models" / f"{prop}_crabnet.pt").exists():
             val = sanitize_prediction(prop, predict_crabnet(prop, canonical_disp))
+            detail = f"{class_note(prop, val)} · Element self-attention" if is_cls else "Element self-attention (composition)"
             rows.append({
                 "key": "crabnet",
                 "model": BENCHMARK_MODELS["crabnet"],
@@ -233,15 +238,15 @@ class MaterialsPropertyPredictor:
                 "input_used": MODEL_META["crabnet"]["input"],
                 "value": val,
                 "stats": prop_stats.get("crabnet"),
-                "note": class_note(prop, val) or "attention network (composition)",
+                "note": detail,
                 "raw_reply": "",
             })
 
-        # 3. LLM-Prop Compact Text Transformer (evaluated on canonical formula prompt matching training distribution;
-        # full crystal description is still shown in prompt_preview and passed to generative LLMs when enabled)
+        # 3. LLM-Prop Compact Text Transformer (evaluated on canonical formula prompt matching training distribution)
         desc_text = (description or "").strip()
         if (ROOT / "models" / f"{prop}_textprop.pt").exists():
             val = sanitize_prediction(prop, predict_textprop(prop, crabnet_formula, ""))
+            detail = f"{class_note(prop, val)} · Compact [CLS] transformer" if is_cls else "Compact [CLS] transformer (canonical formula)"
             rows.append({
                 "key": "textprop",
                 "model": BENCHMARK_MODELS["textprop"],
@@ -249,7 +254,7 @@ class MaterialsPropertyPredictor:
                 "input_used": "Formula Prompt (Canonical)" if not desc_text else "Canonical Prompt + CIF Context",
                 "value": val,
                 "stats": prop_stats.get("textprop"),
-                "note": class_note(prop, val) or ("text encoder (canonical + CIF context)" if desc_text else "text encoder (canonical formula)"),
+                "note": detail,
                 "raw_reply": "",
             })
 
@@ -288,11 +293,21 @@ class MaterialsPropertyPredictor:
         known = self.lookup[prop].get(composition_key(canonical_disp))
         if known:
             known_val = float(known[0]) if is_cls else real_units(prop, known[0])
+            ens_err = abs(ensemble_val - known_val) if ensemble_val is not None else None
             known_info = {
                 "value": known_val,
                 "split": known[1],
                 "label": class_note(prop, known_val) if is_cls else None,
+                "ensemble_abs_error": round(ens_err, 4) if ens_err is not None else None,
+                "ensemble_matches": ((ensemble_val >= 0.5) == (known_val >= 0.5)) if (is_cls and ensemble_val is not None) else None,
             }
+            for r in rows:
+                if r["value"] is not None:
+                    if is_cls:
+                        matched = (r["value"] >= 0.5) == (known_val >= 0.5)
+                        r["note"] = f"{r['note']} · {'Matches DFT' if matched else 'Differs from DFT'}"
+                    else:
+                        r["note"] = f"{r['note']} · |Δ| = {abs(r['value'] - known_val):.3f} {unit}"
         else:
             known_info = None
 
@@ -321,6 +336,7 @@ class MaterialsPropertyPredictor:
             "unit": unit,
             "formula": canonical_disp,
             "canonical_formula": crabnet_formula,
+            "molar_mass": round(molar_mass, 3),
             "inputs_received": {
                 "formula": canonical_disp,
                 "canonical_formula": crabnet_formula,
@@ -340,9 +356,9 @@ class MaterialsPropertyPredictor:
                 "unit": unit,
                 "label": class_note(prop, ensemble_val) if is_cls else None,
                 "method": (
-                    "ROC-AUC weighted probability ensemble (CrabNet + Classical ML + LLM-Prop Compact)"
+                    "ROC-AUC² weighted probability ensemble (CrabNet + Classical ML + LLM-Prop Compact)"
                     if is_cls else
-                    "Inverse-MAE weighted ensemble (CrabNet + Classical ML + LLM-Prop Compact)"
+                    "Accuracy-weighted ensemble ((R²/MAE)² across CrabNet + Classical ML + LLM-Prop Compact)"
                 ),
             },
             "known": known_info,
