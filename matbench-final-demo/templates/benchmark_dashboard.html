@@ -1,0 +1,213 @@
+
+<section class="benchmark-dashboard">
+
+    <div class="dashboard-heading">
+        <h1>Model Performance & Resource Analysis</h1>
+        <p>Compare prediction accuracy, computational cost and input representations.</p>
+    </div>
+
+    <!-- FILTERS -->
+    <div class="filter-panel">
+        <div>
+            <label>Property</label>
+            <select id="propertyFilter">
+                <option value="all">All Properties</option>
+                <option value="band_gap">Band Gap</option>
+                <option value="formation_energy">Formation Energy</option>
+                <option value="bulk_modulus">Bulk Modulus</option>
+                <option value="metal_classification">Metal vs Non-metal</option>
+            </select>
+        </div>
+
+        <div>
+            <label>Model</label>
+            <select id="modelFilter">
+                <option value="all">All Models</option>
+            </select>
+        </div>
+
+        <div>
+            <label>Modality</label>
+            <select id="modalityFilter">
+                <option value="all">All Modalities</option>
+                <option value="composition">Composition</option>
+                <option value="cif">CIF</option>
+                <option value="crystal_text">Crystal Text</option>
+            </select>
+        </div>
+
+        <button id="resetFilters">Reset Filters</button>
+    </div>
+
+    <!-- REGRESSION METRICS -->
+    <h2>Regression Performance</h2>
+
+    <div class="metric-grid">
+        <div class="metric-card">
+            <span>Mean Absolute Error</span>
+            <h2 id="maeValue">N/A</h2>
+        </div>
+
+        <div class="metric-card">
+            <span>Root Mean Squared Error</span>
+            <h2 id="rmseValue">N/A</h2>
+        </div>
+
+        <div class="metric-card">
+            <span>R² Score</span>
+            <h2 id="r2Value">N/A</h2>
+        </div>
+    </div>
+
+    <!-- REGRESSION CHARTS -->
+    <h2>Regression Visualizations</h2>
+
+    <div class="chart-grid">
+        <div class="chart-card">
+            <h3>Actual vs Predicted</h3>
+            <canvas id="actualChart"></canvas>
+        </div>
+
+        <div class="chart-card">
+            <h3>Residual Error Distribution</h3>
+            <canvas id="residualChart"></canvas>
+        </div>
+    </div>
+
+    <!-- CLASSIFICATION -->
+    <h2>Classification Performance</h2>
+
+    <div class="metric-grid">
+        <div class="metric-card">
+            <span>Accuracy</span>
+            <h2 id="accuracyValue">N/A</h2>
+        </div>
+
+        <div class="metric-card">
+            <span>Precision</span>
+            <h2 id="precisionValue">N/A</h2>
+        </div>
+
+        <div class="metric-card">
+            <span>Recall</span>
+            <h2 id="recallValue">N/A</h2>
+        </div>
+
+        <div class="metric-card">
+            <span>F1 Score</span>
+            <h2 id="f1Value">N/A</h2>
+        </div>
+
+        <div class="metric-card">
+            <span>ROC-AUC</span>
+            <h2 id="aucValue">N/A</h2>
+        </div>
+    </div>
+
+    <div class="chart-card confusion-card">
+        <h3>Confusion Matrix</h3>
+        <div id="confusionMatrix">
+            No classification results available.
+        </div>
+    </div>
+
+    <!-- RESOURCE EFFICIENCY -->
+    <h2>Resource Efficiency</h2>
+
+    <div class="resource-grid">
+        <div class="resource-card">
+            <span>Training Time</span>
+            <h2 id="trainingTime">N/A</h2>
+            <small>Seconds</small>
+        </div>
+
+        <div class="resource-card">
+            <span>Inference Time</span>
+            <h2 id="inferenceTime">N/A</h2>
+            <small>Seconds / 1000 samples</small>
+        </div>
+
+        <div class="resource-card">
+            <span>RAM Usage</span>
+            <h2 id="ramUsage">N/A</h2>
+            <small>MB</small>
+        </div>
+
+        <div class="resource-card">
+            <span>GPU VRAM</span>
+            <h2 id="vramUsage">N/A</h2>
+            <small>MB</small>
+        </div>
+
+        <div class="resource-card">
+            <span>Model Size</span>
+            <h2 id="modelSize">N/A</h2>
+            <small>MB</small>
+        </div>
+
+        <div class="resource-card">
+            <span>Parameters</span>
+            <h2 id="parameterCount">N/A</h2>
+            <small>Millions</small>
+        </div>
+    </div>
+
+    <!-- MULTIMODAL COMPARISON -->
+    <h2>Multimodal Comparison</h2>
+
+    <p class="section-description">
+        Compare the effectiveness of different material representations.
+    </p>
+
+    <div class="chart-grid">
+        <div class="chart-card">
+            <h3>MAE Comparison Across Modalities</h3>
+            <canvas id="modalityChart"></canvas>
+        </div>
+
+        <div class="chart-card">
+            <h3>Model Performance Comparison</h3>
+            <canvas id="modelChart"></canvas>
+        </div>
+    </div>
+
+    <!-- RESULTS TABLE -->
+    <h2>Detailed Benchmark Results</h2>
+
+    <div class="table-container">
+        <table class="benchmark-table">
+            <thead>
+                <tr>
+                    <th>Model</th>
+                    <th>Modality</th>
+                    <th>Property</th>
+                    <th>MAE</th>
+                    <th>RMSE</th>
+                    <th>R²</th>
+                    <th>Training (s)</th>
+                    <th>Inference (s/1000)</th>
+                    <th>RAM (MB)</th>
+                    <th>Size (MB)</th>
+                </tr>
+            </thead>
+
+            <tbody id="benchmarkTableBody">
+                <tr>
+                    <td colspan="10">Loading benchmark results...</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="export-section">
+        <button id="downloadCSV">
+            Download Benchmark Results (CSV)
+        </button>
+    </div>
+
+    <div id="dashboardMessage" role="status"></div>
+
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="{{ url_for('static', filename='js/benchmark.js') }}"></script>

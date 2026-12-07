@@ -1,0 +1,18 @@
+{
+  "method": "5-shot prompting",
+  "train_s": 0.0,
+  "n_test": 1000,
+  "infer_s_per_1000": 977.6793565999997,
+  "invalid_pct": 0.0,
+  "mae": 1.1948802500000002,
+  "rmse": 1.9878741022666653,
+  "r2": -0.5576323965692576,
+  "mad_mae": 1.1098401129318185,
+  "model": "Qwen2.5-0.5B-Instruct",
+  "property": "band_gap",
+  "hardware": "CPU",
+  "params_m": 494.032768,
+  "size_mb": 1976.131072,
+  "vram_mb": null,
+  "trial": false
+}

@@ -1,0 +1,357 @@
+{% extends "base.html" %}
+{% block title %}Predict & Inspect{% endblock %}
+{% block content %}
+<div class="page-intro">
+  <h1>Materials Property Prediction &amp; LLM Inspector</h1>
+  <p>Run real-time predictions from chemical formulas, CIF crystal structures, or batch composition files across LLM-Prop, CrabNet, and classical ML baselines with full model, prompt, and error breakdowns.</p>
+</div>
+
+<div class="pipeline-strip" aria-label="Prediction pipeline">
+  <span class="step-pill"><b>1</b> Formula / CIF / Batch</span>
+  <span class="step-pill"><b>2</b> Canonicalize &amp; Parse Lattice</span>
+  <span class="step-pill"><b>3</b> Magpie · Attention · LLM Prompt</span>
+  <span class="step-pill"><b>4</b> Multi-Model Inference</span>
+  <span class="step-pill"><b>5</b> Weighted Ensemble &amp; Diagnostics</span>
+</div>
+
+<form method="post" enctype="multipart/form-data" class="card card-accent-top" id="predict-form">
+  <input type="hidden" name="input_mode" id="input_mode" value="{{ input_mode or 'composition' }}">
+  <input type="hidden" name="cif_content" id="cif_content" value="">
+  <input type="hidden" name="composition_content" id="composition_content" value="">
+  <input type="hidden" name="composition_filename" id="composition_filename" value="">
+
+  <div class="mode-tabs" role="tablist">
+    <button type="button" class="mode-btn {% if input_mode == 'composition' or not input_mode %}on{% endif %}" data-mode="composition">Chemical Formula</button>
+    <button type="button" class="mode-btn {% if input_mode == 'cif' %}on{% endif %}" data-mode="cif">CIF Structure (.cif)</button>
+    <button type="button" class="mode-btn {% if input_mode == 'composition_file' %}on{% endif %}" data-mode="composition_file">Batch File (.csv / .txt / .json)</button>
+  </div>
+
+  <div id="pane-composition">
+    <div class="form-grid">
+      <label>Chemical Formula (Composition)
+        <input name="formula" id="formula-input" value="{{ formula or 'GaAs' }}" placeholder="e.g. GaAs, Fe2O3, LiFePO4, SiO2" maxlength="100">
+      </label>
+      <label>Target Property
+        <select name="property" id="prop-select" class="prop-select">
+          {% for key, p in properties.items() %}
+            <option value="{{ key }}" {% if key == prop %}selected{% endif %}>{{ p.name }} ({{ p.unit }})</option>
+          {% endfor %}
+        </select>
+      </label>
+      <div class="submit-cell">
+        <button type="submit" class="primary" id="btn-submit-comp">Run Prediction</button>
+      </div>
+    </div>
+    <div class="quick-chips">
+      <span>Quick examples:</span>
+      <button type="button" class="chip-btn" data-formula="GaAs">GaAs</button>
+      <button type="button" class="chip-btn" data-formula="SiO2">SiO2</button>
+      <button type="button" class="chip-btn" data-formula="Fe2O3">Fe2O3</button>
+      <button type="button" class="chip-btn" data-formula="LiFePO4">LiFePO4</button>
+      <button type="button" class="chip-btn" data-formula="TiO2">TiO2</button>
+      <button type="button" class="chip-btn" data-formula="NaCl">NaCl</button>
+    </div>
+  </div>
+
+  <div id="pane-cif" class="{% if input_mode != 'cif' %}hidden{% endif %}">
+    <div class="form-grid">
+      <label>Upload CIF Structure File (.cif)
+        <div class="drop-zone" id="cif-drop-zone">
+          <input type="file" name="cif_file" id="cif-file-input" accept=".cif">
+        </div>
+      </label>
+      <label>Target Property
+        <select class="prop-select-mirror">
+          {% for key, p in properties.items() %}
+            <option value="{{ key }}" {% if key == prop %}selected{% endif %}>{{ p.name }} ({{ p.unit }})</option>
+          {% endfor %}
+        </select>
+      </label>
+      <div class="submit-cell">
+        <button type="submit" class="primary" id="btn-submit-cif">Parse CIF &amp; Predict</button>
+      </div>
+      <div id="cif-preview-box" class="full-span note hidden"></div>
+    </div>
+  </div>
+
+  <div id="pane-composition_file" class="{% if input_mode != 'composition_file' %}hidden{% endif %}">
+    <div class="form-grid">
+      <label>Upload Composition Batch File (.csv, .tsv, .txt, .json)
+        <div class="drop-zone" id="comp-drop-zone">
+          <input type="file" name="composition_file" id="comp-file-input" accept=".csv,.tsv,.txt,.json,.comp">
+        </div>
+      </label>
+      <label>Target Property
+        <select class="prop-select-mirror">
+          {% for key, p in properties.items() %}
+            <option value="{{ key }}" {% if key == prop %}selected{% endif %}>{{ p.name }} ({{ p.unit }})</option>
+          {% endfor %}
+        </select>
+      </label>
+      <div class="submit-cell">
+        <button type="submit" class="primary" id="btn-submit-batch">Run File Benchmark</button>
+      </div>
+      <div id="comp-preview-box" class="full-span note hidden"></div>
+    </div>
+  </div>
+
+  <div style="margin-top: 14px;">
+    <label>Crystal Text Description (optional — auto-generated when a CIF file is uploaded; feeds LLM-Prop &amp; Qwen)
+      <textarea name="description" id="description-input" placeholder="e.g. Cubic zincblende GaAs crystal structure (space group F-43m) with tetrahedral coordination...">{{ description }}</textarea>
+    </label>
+  </div>
+
+  {% if has_llm %}
+  <div class="llm-options-box">
+    <label class="check-row">
+      <input type="checkbox" name="llm" id="llm" {% if use_llm %}checked{% endif %}>
+      <span>Include HuggingFace LLMs (Qwen2.5-0.5B-Instruct &amp; saved T5-small / LLM-Prop; slower on CPU)</span>
+    </label>
+    <div class="shots-wrap">
+      <span>Few-shot context:</span>
+      <select name="shots" id="shots-select">
+        <option value="5" {% if shots == 5 or shots is not defined %}selected{% endif %}>5-shot (diverse quantiles)</option>
+        <option value="0" {% if shots == 0 %}selected{% endif %}>0-shot (zero-shot)</option>
+      </select>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="sample-bar">
+    <span>Load sample:</span>
+    <button type="button" class="btn-secondary" onclick="loadSampleCif('sample_GaAs.cif')">GaAs CIF</button>
+    <button type="button" class="btn-secondary" onclick="loadSampleCif('sample_LiFePO4.cif')">LiFePO4 CIF</button>
+    <button type="button" class="btn-secondary" onclick="loadSampleCif('sample_SiO2.cif')">SiO2 CIF</button>
+    <button type="button" class="btn-secondary" onclick="loadSampleComp('sample_compositions.csv')">Sample CSV</button>
+    <button type="button" class="btn-secondary" onclick="loadSampleComp('sample_compositions.txt')">Sample TXT</button>
+    <span class="download-links">
+      {% for s in samples %}
+        <a href="{{ url_for('download_sample', filename=s.name, download=1) }}">{{ s.name }}</a>
+      {% endfor %}
+    </span>
+  </div>
+</form>
+
+<div id="loading-banner" class="loading-bar hidden" role="status">
+  <span class="spinner" aria-hidden="true"></span>
+  <span id="loading-text">Running inference across LLM-Prop, CrabNet, and classical ML models...</span>
+</div>
+
+<div id="error-banner" class="error {% if not error %}hidden{% endif %}">{{ error or '' }}</div>
+
+<div id="results-container">
+{% if result %}
+{% set is_cls = (result.task == 'classification') %}
+<div class="result-hero">
+  <div>
+    <div class="hero-eyebrow">
+      <span class="hero-pill">{{ result.source_mode }}</span>
+      <span class="hero-pill">{{ result.property_name }}</span>
+      <span class="hero-pill">{{ result.task|title }}</span>
+    </div>
+    <div class="hero-main-value">
+      {{ result.formula }} &rarr; {{ "%.3f"|format(result.ensemble_prediction.final_value) }} {{ result.unit }}
+      {% if result.ensemble_prediction.label %} &middot; {{ result.ensemble_prediction.label }}{% endif %}
+    </div>
+    <div class="hero-sub">
+      {{ result.ensemble_prediction.method }} &middot; Inter-model spread: &plusmn;{{ "%.3f"|format(result.ensemble_prediction.spread_std) }} {{ result.unit }}
+    </div>
+  </div>
+  {% if result.known %}
+  <div class="hero-ref-box">
+    <div class="ref-title">DFT Reference ({{ result.known.split }} split)</div>
+    <div class="ref-val">
+      {% if result.known.label %}{{ result.known.label }} ({{ "%.3f"|format(result.known.value) }}){% else %}{{ "%.3f"|format(result.known.value) }} {{ result.unit }}{% endif %}
+    </div>
+    {% if result.error_vs_known %}
+    <div class="hero-ref-metrics">
+      <span>|Error|: {{ "%.3f"|format(result.error_vs_known.abs_error) }} {{ result.unit }}</span>
+      <span>Signed: {{ "%+.3f"|format(result.error_vs_known.signed_error) }}</span>
+      {% if result.error_vs_known.pct_error is not none %}
+      <span>Rel: {{ "%.1f"|format(result.error_vs_known.pct_error) }}%</span>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+  {% elif result.get('file_target') is not none %}
+  <div class="hero-ref-box">
+    <div class="ref-title">Uploaded File Target</div>
+    <div class="ref-val">{{ "%.3f"|format(result.file_target) }} {{ result.unit }}</div>
+  </div>
+  {% endif %}
+</div>
+
+<div class="card card-teal">
+  <h3>Material, Stoichiometry &amp; Structure Summary</h3>
+  <div class="pills">
+    <span class="badge">Display Formula: {{ result.formula }}</span>
+    <span class="badge badge-slate">Canonical: {{ result.canonical_formula }}</span>
+    {% if result.molar_mass %}<span class="badge badge-slate">Molar Mass: {{ "%.2f"|format(result.molar_mass) }} g/mol</span>{% endif %}
+    {% for item in result.composition_breakdown %}
+      <span class="badge badge-gold">{{ item.element }}: {{ "%.1f"|format(item.fraction * 100) }}%</span>
+    {% endfor %}
+    {% if result.cif_metadata %}<span class="badge badge-teal">CIF Structure Parsed</span>{% endif %}
+    {% if result.inputs_received.description %}<span class="badge badge-green">Crystal Text Active</span>{% endif %}
+  </div>
+
+  {% if result.cif_metadata %}
+  <div class="meta-grid">
+    <div class="meta-box"><small>Crystal System</small><strong>{{ result.cif_metadata.crystal_system|title }}</strong></div>
+    <div class="meta-box"><small>Space Group</small><strong>{{ result.cif_metadata.space_group }}{% if result.cif_metadata.space_group_number %} (#{{ result.cif_metadata.space_group_number }}){% endif %}</strong></div>
+    <div class="meta-box"><small>Lattice (a, b, c Å)</small><strong>{{ "%.2f"|format(result.cif_metadata.a or 0) }}, {{ "%.2f"|format(result.cif_metadata.b or 0) }}, {{ "%.2f"|format(result.cif_metadata.c or 0) }}</strong></div>
+    <div class="meta-box"><small>Angles (α, β, γ°)</small><strong>{{ "%.1f"|format(result.cif_metadata.alpha or 0) }}, {{ "%.1f"|format(result.cif_metadata.beta or 0) }}, {{ "%.1f"|format(result.cif_metadata.gamma or 0) }}</strong></div>
+    <div class="meta-box"><small>Volume / Density</small><strong>{% if result.cif_metadata.volume %}{{ "%.2f"|format(result.cif_metadata.volume) }} Å³{% else %}-{% endif %}{% if result.cif_metadata.density %} &middot; {{ "%.2f"|format(result.cif_metadata.density) }} g/cm³{% endif %}</strong></div>
+    <div class="meta-box"><small>Atomic Sites</small><strong>{{ result.cif_metadata.sites }}</strong></div>
+  </div>
+  {% endif %}
+
+  {% if result.inputs_received.description %}
+  <div class="descr-callout">
+    <b>Crystal Text Description{% if result.generated_description_from_cif %} (Auto-generated from CIF){% endif %}:</b>
+    {{ result.inputs_received.description }}
+  </div>
+  {% endif %}
+</div>
+
+<h2>Detailed Model Results ({{ result.property_name }} of {{ result.formula }})</h2>
+<div class="scroll">
+  <table>
+    <thead>
+      <tr>
+        <th>Model</th>
+        <th>Algorithm Family</th>
+        <th>Input Used</th>
+        <th>Prediction ({{ result.unit }})</th>
+        {% if result.known %}<th>Error vs DFT</th>{% endif %}
+        {% if is_cls %}
+        <th>ROC AUC</th>
+        <th>Accuracy</th>
+        {% else %}
+        <th>Test R²</th>
+        <th>MAD:MAE</th>
+        <th>Test MAE</th>
+        {% endif %}
+        <th>Size (MB)</th>
+        <th>Details</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in result.rows %}
+      <tr {% if r.key in ('textprop', 'crabnet', 'qwen_fewshot', 't5_hf', 'llmprop_hf') %}class="highlight-row"{% endif %}>
+        <td><b>{{ r.model }}</b></td>
+        <td><span class="badge badge-slate">{{ r.family }}</span></td>
+        <td>{{ r.input_used }}</td>
+        <td>
+          {% if r.value is none %}
+            <span class="note">{{ r.note }}</span>
+          {% elif is_cls %}
+            <b>{{ r.label or ('Metal' if r.value >= 0.5 else 'Non-metal') }}</b><br>
+            <small class="note">{{ "%.1f"|format(r.value * 100) }}% P(metal)</small>
+          {% else %}
+            <b>{{ "%.3f"|format(r.value) }} {{ result.unit }}</b>
+          {% endif %}
+        </td>
+        {% if result.known %}
+        <td class="mono">
+          {% if r.value is not none %}{{ "%+.3f"|format(r.value - result.known.value) }}{% else %}-{% endif %}
+        </td>
+        {% endif %}
+        {% if is_cls %}
+        <td>{{ "%.3f"|format(r.stats.roc_auc) if r.stats and r.stats.get('roc_auc') is not none else "-" }}</td>
+        <td>{{ "%.3f"|format(r.stats.accuracy) if r.stats and r.stats.get('accuracy') is not none else "-" }}</td>
+        {% else %}
+        <td>{{ "%.3f"|format(r.stats.r2) if r.stats and r.stats.get('r2') is not none else "-" }}</td>
+        <td>{{ "%.2f"|format(r.stats.mad_mae) if r.stats and r.stats.get('mad_mae') is not none else "-" }}</td>
+        <td>{{ "%.3f"|format(r.stats.mae) if r.stats and r.stats.get('mae') is not none else "-" }}</td>
+        {% endif %}
+        <td>{{ "%.2f"|format(r.stats.size_mb) if r.stats and r.stats.get('size_mb') is not none else "-" }}</td>
+        <td class="note">
+          {{ r.note or "-" }}
+          {% if r.raw_reply %}<br><small class="mono">Reply: {{ r.raw_reply }}</small>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+      <tr class="ensemble-row">
+        <td><b>Unified Ensemble</b></td>
+        <td><span class="badge badge-green">Multimodal Gateway</span></td>
+        <td>Weighted Aggregation</td>
+        <td><b>{{ "%.3f"|format(result.ensemble_prediction.final_value) }} {{ result.unit }}</b></td>
+        {% if result.known %}
+        <td class="mono">{{ "%+.3f"|format(result.error_vs_known.signed_error) if result.error_vs_known else "-" }}</td>
+        {% endif %}
+        <td colspan="{% if is_cls %}4{% else %}5{% endif %}" class="note">
+          {{ result.ensemble_prediction.method }} (&plusmn;{{ "%.3f"|format(result.ensemble_prediction.spread_std) }})
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<details class="card card-amber collapsible-card" open>
+  <summary class="collapsible-summary">
+    <span class="collapsible-title">LLM Prompt &amp; Raw Payload Inspector</span>
+    <span class="note">Exact prompts fed to LLM-Prop and LLM4Mat-Bench few-shot templates + JSON response</span>
+  </summary>
+  <div class="collapsible-body">
+    <p class="note" style="margin:0 0 6px;"><b>LLM-Prop Prompt:</b></p>
+    <pre class="json-box" style="margin-bottom:12px;">{{ result.inputs_received.prompt_preview }}</pre>
+    <p class="note" style="margin:0 0 6px;"><b>LLM4Mat-Bench Table 4 Few-Shot JSON Prompt:</b></p>
+    <pre class="json-box" style="margin-bottom:12px;">{{ result.inputs_received.paper_prompt_preview }}</pre>
+    {% if api_json %}
+    <p class="note" style="margin:0 0 6px;"><b>JSON Response:</b></p>
+    <pre class="json-box">{{ api_json }}</pre>
+    {% endif %}
+  </div>
+</details>
+{% endif %}
+
+{% if batch_result %}
+<div class="result-hero">
+  <div>
+    <div class="hero-eyebrow"><span class="hero-pill">Batch Benchmark</span><span class="hero-pill">{{ batch_result.source_file }}</span></div>
+    <div class="hero-main-value">{{ batch_result.count }} Materials Evaluated ({{ batch_result.property_name }})</div>
+    {% if batch_result.batch_mae is not none %}
+    <div class="hero-sub">Batch Ensemble MAE vs file targets: <b>{{ "%.3f"|format(batch_result.batch_mae) }} {{ batch_result.unit }}</b></div>
+    {% endif %}
+  </div>
+  <div>
+    <button type="button" class="btn-secondary" onclick="exportBatchCsv()">Download Benchmark CSV</button>
+  </div>
+</div>
+<div class="scroll">
+  <table id="batch-table">
+    <thead>
+      <tr>
+        <th>ID</th><th>Formula</th><th>RF</th><th>XGBoost</th>
+        <th>{% if batch_result.task == 'classification' %}SVC{% else %}SVR{% endif %}</th>
+        <th>CatBoost</th><th>CrabNet</th><th>LLM-Prop</th>
+        <th>Ensemble ({{ batch_result.unit }})</th><th>Reference / Split</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in batch_result["items"] %}
+      <tr>
+        <td>{{ item.material_id }}</td>
+        <td><b>{{ item.formula }}</b></td>
+        <td>{{ "%.3f"|format(item.predictions.rf.value) if item.predictions.rf and item.predictions.rf.value is not none else "-" }}</td>
+        <td>{{ "%.3f"|format(item.predictions.xgb.value) if item.predictions.xgb and item.predictions.xgb.value is not none else "-" }}</td>
+        <td>{{ "%.3f"|format(item.predictions.svr.value) if item.predictions.svr and item.predictions.svr.value is not none else "-" }}</td>
+        <td>{{ "%.3f"|format(item.predictions.catboost.value) if item.predictions.catboost and item.predictions.catboost.value is not none else "-" }}</td>
+        <td><b>{{ "%.3f"|format(item.predictions.crabnet.value) if item.predictions.crabnet and item.predictions.crabnet.value is not none else "-" }}</b></td>
+        <td>{{ "%.3f"|format(item.predictions.textprop.value) if item.predictions.textprop and item.predictions.textprop.value is not none else "-" }}</td>
+        <td><b>{{ "%.3f"|format(item.ensemble_prediction.final_value) }}</b></td>
+        <td>
+          {% if item.get('file_target') is not none %}File: {{ "%.3f"|format(item.file_target) }}
+          {% elif item.known %}{{ "%.3f"|format(item.known.value) }} ({{ item.known.split }})
+          {% else %}<span class="note">Not in subset</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+</div>
+
+<script src="{{ url_for('static', filename='js/predict.js') }}"></script>
+{% endblock %}

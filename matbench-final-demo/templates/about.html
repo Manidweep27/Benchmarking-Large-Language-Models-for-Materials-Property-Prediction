@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Architecture & API{% endblock %}
+{% block content %}
+<div class="page-intro">
+  <h1>Proposed Architecture &amp; REST API</h1>
+  <p>End-to-end multimodal pipeline for resource-efficient benchmarking of LLMs, CrabNet self-attention, and classical ML across composition, CIF structures, and crystal descriptions.</p>
+</div>
+
+<div class="arch-grid">
+  <div class="arch-stage">
+    <h4>1. Multi-Format Input</h4>
+    <ul>
+      <li><b>Composition:</b> Chemical formula (e.g. Fe2O3, NaCl, SiO2) or batch CSV/TXT/JSON</li>
+      <li><b>CIF:</b> Crystal structure file (<code>.cif</code>) with lattice &amp; space group parsing</li>
+      <li><b>Crystal Text:</b> Structural description auto-generated from CIF or entered manually</li>
+    </ul>
+  </div>
+  <div class="arch-stage">
+    <h4>2. Dataset &amp; Split</h4>
+    <ul>
+      <li>Materials Project subset (10,000 compositions per property)</li>
+      <li>Band gap (eV), Formation energy (eV/atom), Bulk modulus (GPa), Shear modulus (GPa), Stability E_hull (eV/atom), Metal vs. Non-metal</li>
+      <li>Deterministic 80% Train / 10% Validation / 10% Test split</li>
+    </ul>
+  </div>
+  <div class="arch-stage">
+    <h4>3. Preprocessing</h4>
+    <ul>
+      <li>Formula validation &amp; element symbol verification</li>
+      <li>Composition canonicalization &amp; GCD reduction</li>
+      <li>Consistent split lookup for DFT reference error evaluation</li>
+    </ul>
+  </div>
+  <div class="arch-stage">
+    <h4>4. Representation Prep</h4>
+    <ul>
+      <li><b>Magpie Descriptors:</b> 113-dim elemental property statistics</li>
+      <li><b>CrabNet Tokens:</b> Element embeddings + fractional stoichiometry</li>
+      <li><b>LLM Prompts:</b> Structured LLM-Prop prompt &amp; Table 4 JSON few-shot template</li>
+    </ul>
+  </div>
+  <div class="arch-stage">
+    <h4>5. Algorithms / Models</h4>
+    <ul>
+      <li><b>Classical ML:</b> Random Forest, XGBoost, SVR/SVC, CatBoost</li>
+      <li><b>Deep Composition:</b> CrabNet Composition Self-Attention</li>
+      <li><b>Language Models:</b> LLM-Prop Compact Text Transformer, T5-small, Qwen2.5-0.5B</li>
+    </ul>
+  </div>
+  <div class="arch-stage">
+    <h4>6–8. Prediction &amp; Benchmarking</h4>
+    <ul>
+      <li>Unified <code>MaterialsPropertyPredictor</code> inverse-MAE / ROC-AUC weighted ensemble</li>
+      <li>Accuracy metrics: MAD:MAE, MAE, RMSE, R², ROC AUC, Accuracy</li>
+      <li>Resource efficiency: train time, inference latency, RAM/VRAM, model size</li>
+    </ul>
+  </div>
+</div>
+
+<h2>Dataset Subset Sizes</h2>
+<div class="kpi-grid">
+  {% for key, e in results.items() %}
+  <div class="kpi-card">
+    <small>{{ properties[key].name }} ({{ properties[key].unit }})</small>
+    <strong>{{ e.n }}</strong>
+    <span>{{ e.n_train }} train &middot; {{ e.n_test }} test</span>
+  </div>
+  {% endfor %}
+</div>
+
+<h2>REST API Endpoints</h2>
+<div class="card card-accent-top">
+  <ul style="margin:0; padding-left:20px; line-height:1.8;">
+    <li><code>GET /api/health</code> &mdash; Service health, HuggingFace LLM availability, and loaded properties.</li>
+    <li><code>GET /api/properties</code> &mdash; Metadata for supported properties, units, log10 scaling, and task type.</li>
+    <li><code>POST /api/cif</code> &mdash; Parses uploaded or JSON CIF text and returns formula, space group, lattice, density, and generated crystal text.</li>
+    <li><code>POST /api/predict</code> &mdash; Unified prediction gateway accepting <code>formula</code>, <code>cif_file_content</code>, <code>description</code>, <code>composition_file_content</code>, <code>include_hf_llms</code>, and <code>shots</code>.</li>
+    <li><code>GET /api/benchmarks?property=band_gap</code> &mdash; Local benchmark scores, GPU LLM runs, and paper reference benchmarks.</li>
+    <li><code>GET /api/materials?property=band_gap&amp;search=Ga</code> &mdash; Searchable dataset explorer with DFT reference values and splits.</li>
+    <li><code>GET /download/dataset/&lt;prop&gt;</code>, <code>/download/results/&lt;prop&gt;</code>, <code>/download/predictions/&lt;prop&gt;</code> &mdash; Download dataset splits, benchmark tables, and test predictions.</li>
+  </ul>
+</div>
+
+<h2>Reference</h2>
+<p class="note">Rubungo et al., <i>LLM4Mat-Bench: Benchmarking Large Language Models for Materials Property Prediction</i>, Mach. Learn.: Sci. Technol. 6 (2025), arXiv:2411.00177.</p>
+{% endblock %}
